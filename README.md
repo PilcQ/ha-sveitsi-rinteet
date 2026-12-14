@@ -134,6 +134,9 @@ pip install -r requirements_test.txt
 pytest
 ```
 
+Uusi versio: päivitä `version` tiedostoon `custom_components/sveitsi_rinteet/manifest.json`, ja
+luo samanniminen tagi (esim. `v0.1.1`). Release-workflow tekee GitHub-julkaisun automaattisesti.
+
 ## Tue kehitystä / Support
 
 Jos integraatiosta on iloa, voit tarjota kahvit / *If you find this useful, you can buy me a coffee:*
