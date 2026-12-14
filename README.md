@@ -69,6 +69,8 @@ Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemi
 
 ## Esimerkkikortti
 
+Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Manuaalinen**, ja liitä YAML.
+
 ```yaml
 type: entities
 title: Sveitsi
@@ -90,7 +92,8 @@ entities:
     name: Huomenna
 ```
 
-Viikon aukiolot Markdown-korttina:
+Viikon aukiolot Markdown-korttina. Liitä alla oleva YAML kortin **koodieditoriin** (*Näytä koodieditori*).
+Jos käytät visuaalista editoria, liitä *Sisältö*-kenttään vain `{% for %}`…`{% endfor %}`-rivit ilman sisennystä.
 
 ```yaml
 type: markdown
