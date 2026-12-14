@@ -14,16 +14,28 @@ from .const import DOMAIN, NAME
 from .coordinator import SveitsiCoordinator
 from .parser import SLOPES_URL, Hours
 
+# Kiinteät entiteetti-id:t, jotta ohjeiden esimerkit toimivat HA:n kielestä riippumatta.
+OBJECT_IDS = {
+    "lifts": "hissit",
+    "slopes": "rinteet",
+    "meininki": "meininki",
+    "hours_today": "aukiolo_tanaan",
+    "hours_tomorrow": "aukiolo_huomenna",
+    "open_now": "auki_nyt",
+}
+
 
 class SveitsiEntity(CoordinatorEntity[SveitsiCoordinator]):
     _attr_has_entity_name = True
     # Kellonajasta riippuvat entiteetit päivitetään myös ilman uutta hakua.
     _track_every_minute = False
+    _platform_domain = "sensor"
 
     def __init__(self, coordinator: SveitsiCoordinator, key: str) -> None:
         super().__init__(coordinator)
         self._attr_translation_key = key
         self._attr_unique_id = f"{DOMAIN}_{key}"
+        self.entity_id = f"{self._platform_domain}.sveitsi_{OBJECT_IDS[key]}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, DOMAIN)},
             name=NAME,

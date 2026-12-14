@@ -132,3 +132,16 @@ async def test_missing_counter_unavailable(hass: HomeAssistant, aioclient_mock) 
     await _setup(hass)
     assert hass.states.get(_entity_id(hass, "sensor", "lifts")).state == "unavailable"
     assert hass.states.get(_entity_id(hass, "sensor", "slopes")).state == "2"
+
+
+async def test_fixed_entity_ids(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    for entity_id in (
+        "sensor.sveitsi_hissit",
+        "sensor.sveitsi_rinteet",
+        "sensor.sveitsi_aukiolo_tanaan",
+        "sensor.sveitsi_aukiolo_huomenna",
+        "binary_sensor.sveitsi_auki_nyt",
+    ):
+        assert hass.states.get(entity_id) is not None, entity_id

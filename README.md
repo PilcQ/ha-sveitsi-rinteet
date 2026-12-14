@@ -54,16 +54,16 @@ Asetuksia ei ole.
 
 ## Entiteetit
 
-Suomenkielisessä Home Assistantissa entiteetit ovat muotoa `sensor.sveitsin_hiihtokeskus_<nimi>`.
+Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 
 | Entiteetti | Tila | Attribuutit |
 |---|---|---|
-| `sensor.…_avoimet_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`) |
-| `sensor.…_avoimet_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
-| `sensor.…_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
-| `sensor.…_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
-| `binary_sensor.…_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
-| `sensor.…_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
+| `sensor.sveitsi_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`) |
+| `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
+| `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
+| `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
+| `binary_sensor.sveitsi_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
+| `sensor.sveitsi_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
 
 Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemisestä.
 
@@ -73,20 +73,20 @@ Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemi
 type: entities
 title: Sveitsi
 entities:
-  - entity: binary_sensor.sveitsin_hiihtokeskus_auki_nyt
+  - entity: binary_sensor.sveitsi_auki_nyt
   - type: attribute
-    entity: sensor.sveitsin_hiihtokeskus_avoimet_hissit
+    entity: sensor.sveitsi_hissit
     attribute: text
     name: Hissit
     icon: mdi:ski-lift
   - type: attribute
-    entity: sensor.sveitsin_hiihtokeskus_avoimet_rinteet
+    entity: sensor.sveitsi_rinteet
     attribute: text
     name: Rinteet
     icon: mdi:ski
-  - entity: sensor.sveitsin_hiihtokeskus_aukiolo_tanaan
+  - entity: sensor.sveitsi_aukiolo_tanaan
     name: Tänään
-  - entity: sensor.sveitsin_hiihtokeskus_aukiolo_huomenna
+  - entity: sensor.sveitsi_aukiolo_huomenna
     name: Huomenna
 ```
 
@@ -95,11 +95,15 @@ Viikon aukiolot Markdown-korttina:
 ```yaml
 type: markdown
 title: Sveitsin aukiolot
-content: >
-  {% for d in state_attr('sensor.sveitsin_hiihtokeskus_aukiolo_tanaan', 'week') or [] %}
-  **{{ d.weekday | capitalize }} {{ as_datetime(d.date).strftime('%-d.%-m.') }}** {{ d.hours or '?' }}{% if d.note %} ({{ d.note }}){% endif %}
+content: |
+  {% for d in state_attr('sensor.sveitsi_aukiolo_tanaan', 'week') or [] %}
+  - **{{ d.weekday | capitalize }} {{ d.date[8:10] | int }}.{{ d.date[5:7] | int }}.** {{ d.hours or '?' }}{% if d.note %} ({{ d.note }}){% endif %}
   {% endfor %}
 ```
+
+Jos asensit version 0.1.1 tai vanhemman, entiteettien id:t voivat olla muotoa
+`sensor.sveitsin_hiihtokeskus_…`. Saat yllä olevat id:t poistamalla integraation ja lisäämällä sen uudelleen,
+tai vaihda id:t korttiin.
 
 ## Miten data haetaan
 
