@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/PilcQ/ha-sveitsi-rinteet/main/custom_components/sveitsi_rinteet/brand/icon.png" alt="Sveitsin rinteet -kuvake" width="96" align="right">
+
 # Sveitsin rinteet (Hyvinkää) – Home Assistant
 
 [![Validate](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml/badge.svg)](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml)
