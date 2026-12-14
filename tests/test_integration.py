@@ -1,0 +1,134 @@
+"""Home Assistant -tason testit (vaativat pytest-homeassistant-custom-component)."""
+
+from pathlib import Path
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.sveitsi_rinteet.const import DOMAIN
+from custom_components.sveitsi_rinteet.parser import HOURS_URL, POSTS_URL, SLOPES_URL
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SLOPES = (FIXTURES / "rinteet.html").read_text(encoding="utf-8")
+CONTACT = (FIXTURES / "ota-yhteytta.html").read_text(encoding="utf-8")
+POSTS = (FIXTURES / "posts.json").read_text(encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+def _mock_all(aioclient_mock, slopes: str = SLOPES) -> None:
+    aioclient_mock.get(SLOPES_URL, text=slopes)
+    aioclient_mock.get(HOURS_URL, text=CONTACT)
+    aioclient_mock.get(POSTS_URL, text=POSTS)
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _entity_id(hass: HomeAssistant, domain: str, key: str) -> str:
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, f"{DOMAIN}_{key}")
+
+
+async def test_config_flow(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock_all(aioclient_mock)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Sveitsin hiihtokeskus"
+
+
+async def test_config_flow_cannot_connect(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(SLOPES_URL, status=503)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_config_flow_single_instance(hass: HomeAssistant, aioclient_mock) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, data={}).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.ABORT
+
+
+async def test_sensors(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-14 15:00:00+02:00")  # maanantai
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+
+    lifts = hass.states.get(_entity_id(hass, "sensor", "lifts"))
+    assert lifts.state == "2"
+    assert lifts.attributes["total"] == 5
+    assert lifts.attributes["text"] == "2/5"
+    slopes = hass.states.get(_entity_id(hass, "sensor", "slopes"))
+    assert slopes.state == "2" and slopes.attributes["text"] == "2/10"
+    assert _entity_id(hass, "sensor", "meininki") is not None  # oletuksena pois päältä
+
+    today = hass.states.get(_entity_id(hass, "sensor", "hours_today"))
+    assert today.state == "16–20"
+    assert today.attributes["opens"] == "2026-12-14T16:00:00+02:00"
+    assert today.attributes["source"] == "sivu"
+    assert len(today.attributes["week"]) == 7
+    tomorrow = hass.states.get(_entity_id(hass, "sensor", "hours_tomorrow"))
+    assert tomorrow.state == "16–20" and tomorrow.attributes["source"] == "viikko"
+
+    open_now = _entity_id(hass, "binary_sensor", "open_now")
+    assert hass.states.get(open_now).state == "off"
+    freezer.move_to("2026-12-14 16:00:30+02:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(open_now).state == "on"
+
+
+async def test_christmas_eve_closed(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-23 12:00:00+02:00")
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    tomorrow = hass.states.get(_entity_id(hass, "sensor", "hours_tomorrow"))
+    assert tomorrow.state == "Suljettu"
+    assert tomorrow.attributes["note"] == "Jouluaatto"
+    assert tomorrow.attributes["open"] is False
+
+    # Puolenyön jälkeen "huomenna" siirtyy: 25.12. myös suljettu, "tänään" = 24.12.
+    freezer.move_to("2026-12-24 00:00:06+02:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    today = hass.states.get(_entity_id(hass, "sensor", "hours_today"))
+    assert today.state == "Suljettu"
+    assert today.attributes["date"] == "2026-12-24"
+
+
+async def test_optional_sources_fail(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-14 12:00:00+02:00")
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    aioclient_mock.get(HOURS_URL, status=500)
+    aioclient_mock.get(POSTS_URL, status=500)
+    await _setup(hass)
+    assert hass.states.get(_entity_id(hass, "sensor", "lifts")).state == "2"
+    assert hass.states.get(_entity_id(hass, "sensor", "hours_today")).state == "16–20"
+    assert hass.states.get(_entity_id(hass, "sensor", "hours_tomorrow")).state == "unknown"
+
+
+async def test_missing_counter_unavailable(hass: HomeAssistant, aioclient_mock) -> None:
+    page = SLOPES.replace("<h3>AVOIMET HISSIT</h3>", "<h3>JOTAIN MUUTA</h3>")
+    _mock_all(aioclient_mock, page)
+    await _setup(hass)
+    assert hass.states.get(_entity_id(hass, "sensor", "lifts")).state == "unavailable"
+    assert hass.states.get(_entity_id(hass, "sensor", "slopes")).state == "2"

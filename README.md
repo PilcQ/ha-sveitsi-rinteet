@@ -1,0 +1,143 @@
+# Sveitsin rinteet (Hyvinkää) – Home Assistant
+
+[![Validate](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml/badge.svg)](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml)
+[![Tests](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/tests.yml/badge.svg)](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/tests.yml)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5?logo=home-assistant&logoColor=white)](https://www.hacs.xyz/docs/marketplace/)
+[![Release](https://img.shields.io/github/v/release/PilcQ/ha-sveitsi-rinteet)](https://github.com/PilcQ/ha-sveitsi-rinteet/releases/latest)
+[![License](https://img.shields.io/github/license/PilcQ/ha-sveitsi-rinteet)](LICENSE)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12%2B-41BDF5?logo=home-assistant&logoColor=white)](https://www.home-assistant.io/)
+[![Asennuksia](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&logoColor=white&label=asennuksia&cacheSeconds=15600&url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.sveitsi_rinteet.total)](https://analytics.home-assistant.io/)
+[![Last commit](https://img.shields.io/github/last-commit/PilcQ/ha-sveitsi-rinteet)](https://github.com/PilcQ/ha-sveitsi-rinteet/commits/main)
+[![Issues](https://img.shields.io/github/issues/PilcQ/ha-sveitsi-rinteet)](https://github.com/PilcQ/ha-sveitsi-rinteet/issues)
+[![Stars](https://img.shields.io/github/stars/PilcQ/ha-sveitsi-rinteet?style=flat)](https://github.com/PilcQ/ha-sveitsi-rinteet/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-pilcq-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/pilcq)
+
+Näyttää Hyvinkään [Sveitsin hiihtokeskuksen](https://sveitsinhiihtokeskus.fi/rinteet/) rinnetilanteen
+Home Assistantissa: avoimet hissit (x/5) ja rinteet (x/10), tämän ja huomisen päivän aukioloajat
+sekä tiedon, onko rinne juuri nyt auki.
+*Shows the open lifts, open slopes and opening hours of Sveitsi ski centre in Hyvinkää, Finland. English summary below.*
+
+> Tämä on epävirallinen yhteisöprojekti, eikä Sveitsin hiihtokeskus ole tehnyt tai hyväksynyt sitä.
+
+## Asennus
+
+### Marketplace (suositeltu, Home Assistant 2026.11 tai uudempi)
+
+Home Assistantissa on nykyään sisäänrakennettu **Marketplace** (aiemmin HACS), eikä mitään
+tarvitse asentaa ensin.
+
+1. Avaa **Asetukset → Marketplace**.
+2. Valitse oikeasta yläkulmasta **Add from link**.
+3. Kirjoita **GitHub link** -kenttään `PilcQ/ha-sveitsi-rinteet` ja valitse **Add**.
+   Jos GitHub-tiliä ei ole vielä yhdistetty, Marketplace pyytää yhdistämään sen ensin.
+4. Avaa listasta **Sveitsin rinteet (Hyvinkää)**, valitse **Install** ja vahvista **Install**.
+
+Päivitykset tulevat kohtaan **Asetukset → Päivitykset**. Päivityksen jälkeen Home Assistant
+pyytää uudelleenkäynnistystä Korjaukset-kohdassa.
+
+### HACS (Home Assistant 2026.10 tai vanhempi)
+
+1. HACS → kolme pistettä → **Custom repositories**.
+2. Lisää `https://github.com/PilcQ/ha-sveitsi-rinteet`, tyyppi **Integration**.
+3. Lataa **Sveitsin rinteet (Hyvinkää)** ja käynnistä Home Assistant uudelleen.
+
+### Käsin
+
+Kopioi `custom_components/sveitsi_rinteet` Home Assistantin `config/custom_components/`-kansioon ja käynnistä uudelleen.
+
+## Käyttöönotto
+
+**Asetukset → Laitteet ja palvelut → Lisää integraatio → Sveitsin rinteet (Hyvinkää)** ja vahvista.
+Asetuksia ei ole.
+
+## Entiteetit
+
+Suomenkielisessä Home Assistantissa entiteetit ovat muotoa `sensor.sveitsin_hiihtokeskus_<nimi>`.
+
+| Entiteetti | Tila | Attribuutit |
+|---|---|---|
+| `sensor.…_avoimet_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`) |
+| `sensor.…_avoimet_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
+| `sensor.…_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
+| `sensor.…_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
+| `binary_sensor.…_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
+| `sensor.…_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
+
+Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemisestä.
+
+## Esimerkkikortti
+
+```yaml
+type: entities
+title: Sveitsi
+entities:
+  - entity: binary_sensor.sveitsin_hiihtokeskus_auki_nyt
+  - type: attribute
+    entity: sensor.sveitsin_hiihtokeskus_avoimet_hissit
+    attribute: text
+    name: Hissit
+    icon: mdi:ski-lift
+  - type: attribute
+    entity: sensor.sveitsin_hiihtokeskus_avoimet_rinteet
+    attribute: text
+    name: Rinteet
+    icon: mdi:ski
+  - entity: sensor.sveitsin_hiihtokeskus_aukiolo_tanaan
+    name: Tänään
+  - entity: sensor.sveitsin_hiihtokeskus_aukiolo_huomenna
+    name: Huomenna
+```
+
+Viikon aukiolot Markdown-korttina:
+
+```yaml
+type: markdown
+title: Sveitsin aukiolot
+content: >
+  {% for d in state_attr('sensor.sveitsin_hiihtokeskus_aukiolo_tanaan', 'week') or [] %}
+  **{{ d.weekday | capitalize }} {{ as_datetime(d.date).strftime('%-d.%-m.') }}** {{ d.hours or '?' }}{% if d.note %} ({{ d.note }}){% endif %}
+  {% endfor %}
+```
+
+## Miten data haetaan
+
+Sveitsin hiihtokeskuksella ei ole avointa rajapintaa. Integraatio lukee:
+
+1. **[Rinteet-sivun](https://sveitsinhiihtokeskus.fi/rinteet/)** laskurit *Avoimet hissit* ja *Avoimet rinteet*
+   sekä yläkulman *Tänään*-aukiolon, 15 minuutin välein.
+2. **[Viikkoaukiolot](https://sveitsinhiihtokeskus.fi/ota-yhteytta/#aukiolot)** (Ma–Su), tunnin välein.
+3. **[Tiedotteiden](https://sveitsinhiihtokeskus.fi/ajankohtaista/)** poikkeusaukiolot, kuten
+   "24.12. Jouluaatto Suljettu" tai "26.-27.12. 10-18", tunnin välein. Vuokraamon ja parkkipaikan
+   aukioloja ei lueta.
+
+Päivän aukiolo valitaan tässä järjestyksessä: sivun *Tänään suljettu* → tiedotteen poikkeus →
+sivun *Tänään*-kellonajat → viikkoaukiolo. Attribuutti `source` kertoo, mistä tieto tuli
+(`sivu`, `poikkeus` tai `viikko`), ja `link` vie tiedotteeseen.
+
+Jos laskuria ei löydy, sen sensori näyttää *ei saatavilla*, ja muut toimivat normaalisti.
+Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeavasti, tee
+[issue](https://github.com/PilcQ/ha-sveitsi-rinteet/issues).
+
+## English
+
+Unofficial integration for [Sveitsi ski centre](https://sveitsinhiihtokeskus.fi) in Hyvinkää, Finland.
+Install it from **Settings → Marketplace → Add from link** (`PilcQ/ha-sveitsi-rinteet`) on Home Assistant 2026.11+,
+or as a HACS custom repository on older versions, then add the integration (no options).
+You get the number of open lifts and slopes (with totals), today's and tomorrow's opening hours
+(or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
+*open now* binary sensor. Data is scraped from the public website.
+
+## Kehitys
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```
+
+## Tue kehitystä / Support
+
+Jos integraatiosta on iloa, voit tarjota kahvit / *If you find this useful, you can buy me a coffee:*
+
+[![Buy me a coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=pilcq&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff)](https://buymeacoffee.com/pilcq)
+
+Lisenssi: MIT

@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sveitsi ski centre, Hyvinkää",
+        "description": "Adds the open lifts and slopes and the opening hours of Sveitsi ski centre. Data is read from sveitsinhiihtokeskus.fi."
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach sveitsinhiihtokeskus.fi.",
+      "no_status": "The slope status was not found on the page."
+    },
+    "abort": {
+      "already_configured": "Sveitsi ski centre is already added.",
+      "single_instance_allowed": "Sveitsi ski centre is already added."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "lifts": {
+        "name": "Open lifts"
+      },
+      "slopes": {
+        "name": "Open slopes"
+      },
+      "meininki": {
+        "name": "Fun meter"
+      },
+      "hours_today": {
+        "name": "Opening hours today"
+      },
+      "hours_tomorrow": {
+        "name": "Opening hours tomorrow"
+      }
+    },
+    "binary_sensor": {
+      "open_now": {
+        "name": "Open now"
+      }
+    }
+  }
+}

@@ -1,0 +1,130 @@
+"""Jäsenninten testit oikeilla sivuilta tallennetuilla aineistoilla (14.12.2026)."""
+
+import json
+from datetime import date, time
+from pathlib import Path
+
+import pytest
+
+from custom_components.sveitsi_rinteet.parser import (
+    Hours,
+    Schedule,
+    SveitsiParseError,
+    hours_for,
+    parse_hours_text,
+    parse_post,
+    parse_posts,
+    parse_slopes_page,
+    parse_weekly_hours,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SLOPES = (FIXTURES / "rinteet.html").read_text(encoding="utf-8")
+CONTACT = (FIXTURES / "ota-yhteytta.html").read_text(encoding="utf-8")
+POSTS = json.loads((FIXTURES / "posts.json").read_text(encoding="utf-8"))
+
+
+def test_slopes_page_counters_and_header() -> None:
+    status = parse_slopes_page(SLOPES)
+    assert status.lifts.text == "2/5"
+    assert status.slopes.text == "2/10"
+    assert status.meininki.text == "6/5"
+    assert status.today.text() == "16–20"
+
+
+def test_slopes_page_without_counters_raises() -> None:
+    with pytest.raises(SveitsiParseError):
+        parse_slopes_page("<html><body>Huoltokatko</body></html>")
+
+
+def test_header_closed() -> None:
+    page = SLOPES.replace("TÄNÄÄN 16 - 20", "TÄNÄÄN SULJETTU")
+    assert parse_slopes_page(page).today.is_open_day is False
+
+
+def test_weekly_hours() -> None:
+    weekly = parse_weekly_hours(CONTACT)
+    assert [weekly[i].text() for i in range(7)] == ["16–20"] * 5 + ["10–16"] * 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("16 - 20", "16–20"),
+        ("12-20.30", "12–20.30"),
+        ("klo 10.30–16", "10.30–16"),
+        ("Suljettu", "Suljettu"),
+        ("rinteet SULJETTU", "Suljettu"),
+    ],
+)
+def test_hours_text(text: str, expected: str) -> None:
+    assert parse_hours_text(text, "x").text() == expected
+
+
+def test_christmas_post_2026() -> None:
+    ex = parse_posts(POSTS)
+    assert ex[date(2026, 12, 24)].text() == "Suljettu"
+    assert ex[date(2026, 12, 24)].note == "Jouluaatto"
+    assert ex[date(2026, 12, 25)].text() == "Suljettu"
+    assert ex[date(2026, 12, 27)].text() == "10–18"
+    assert ex[date(2026, 12, 30)].text() == "10–20"
+    # Vuodenvaihde: 31.12.-1.1. jatkuu seuraavalle vuodelle
+    assert ex[date(2026, 12, 31)].text() == "Suljettu"
+    assert ex[date(2027, 1, 1)].text() == "Suljettu"
+    assert ex[date(2027, 1, 2)].text() == "10–18"
+    assert ex[date(2027, 1, 6)].note == "Loppiainen"
+    assert ex[date(2027, 1, 8)].text() == "10–20"
+    assert ex[date(2027, 1, 8)].link.endswith("/joulunajan-aukiolot-2/")
+
+
+def test_rental_and_parking_hours_ignored() -> None:
+    ex = parse_posts(POSTS)
+    # Vuokraamon (24.-27.11.) ja parkkipaikan (2.4.) aukiolot eivät ole rinteiden.
+    assert date(2026, 11, 24) not in ex
+    assert date(2026, 4, 2) not in ex
+    # 23.12.2025: rinteet suljettu, vaikka vuokraamo auki 18-20
+    assert ex[date(2025, 12, 23)].text() == "Suljettu"
+
+
+def test_holiday_period_with_weekday_lines() -> None:
+    ex = parse_posts(POSTS)
+    assert ex[date(2026, 2, 16)].text() == "10–20"  # ma
+    assert ex[date(2026, 2, 21)].text() == "10–18"  # la
+    assert ex[date(2026, 2, 25)].text() == "12–20.30"
+
+
+def test_closed_range_with_years() -> None:
+    ex = parse_post(
+        '<p>Sveitsin Hiihtokeskus on suljettu 31.12.2025-1.1.2026. </p>', date(2025, 12, 30)
+    )
+    assert set(ex) == {date(2025, 12, 31), date(2026, 1, 1)}
+    assert ex[date(2025, 12, 31)].note is None
+
+
+def test_newer_post_wins() -> None:
+    old = {"id": 1, "date": "2026-12-01T10:00:00", "title": {"rendered": "Aukiolot"},
+           "content": {"rendered": "<p>24.12. 10-14</p>"}}
+    new = {"id": 2, "date": "2026-12-10T10:00:00", "title": {"rendered": "Aukiolot"},
+           "content": {"rendered": "<p>24.12. Suljettu</p>"}}
+    assert parse_posts([new, old])[date(2026, 12, 24)].text() == "Suljettu"
+
+
+def test_event_posts_without_opening_words_ignored() -> None:
+    post = {"id": 3, "date": "2026-12-01T10:00:00", "title": {"rendered": "Lasten päivä"},
+            "content": {"rendered": "<p>La 19.12. klo 12-14 ohjelmaa lapsille</p>"}}
+    assert parse_posts([post]) == {}
+
+
+def test_hours_for_precedence() -> None:
+    weekly = {i: Hours(time(16), time(20), "viikko") for i in range(7)}
+    xmas = date(2026, 12, 24)
+    schedule = Schedule(weekly, {xmas: Hours(None, None, "poikkeus", "Jouluaatto")})
+    header = Hours(time(16), time(20), "sivu")
+    closed_header = Hours(None, None, "sivu")
+    # Poikkeus voittaa sivun yläkulman kellonajat
+    assert hours_for(xmas, schedule, header, xmas).source == "poikkeus"
+    # Yläkulman "suljettu" voittaa kaiken
+    monday = date(2026, 12, 14)
+    assert hours_for(monday, schedule, closed_header, monday).text() == "Suljettu"
+    # Eilinen yläkulma ei koske tätä päivää
+    assert hours_for(monday, schedule, closed_header, date(2026, 12, 13)).source == "viikko"

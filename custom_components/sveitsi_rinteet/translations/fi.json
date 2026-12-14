@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sveitsin hiihtokeskus, Hyvinkää",
+        "description": "Lisää Sveitsin hiihtokeskuksen avoimet hissit ja rinteet sekä aukioloajat. Tiedot luetaan sivulta sveitsinhiihtokeskus.fi."
+      }
+    },
+    "error": {
+      "cannot_connect": "Sivulle sveitsinhiihtokeskus.fi ei saatu yhteyttä.",
+      "no_status": "Rinnetilannetta ei löytynyt sivulta."
+    },
+    "abort": {
+      "already_configured": "Sveitsin hiihtokeskus on jo lisätty.",
+      "single_instance_allowed": "Sveitsin hiihtokeskus on jo lisätty."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "lifts": {
+        "name": "Avoimet hissit"
+      },
+      "slopes": {
+        "name": "Avoimet rinteet"
+      },
+      "meininki": {
+        "name": "Meininki"
+      },
+      "hours_today": {
+        "name": "Aukiolo tänään"
+      },
+      "hours_tomorrow": {
+        "name": "Aukiolo huomenna"
+      }
+    },
+    "binary_sensor": {
+      "open_now": {
+        "name": "Auki nyt"
+      }
+    }
+  }
+}
