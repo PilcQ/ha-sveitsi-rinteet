@@ -80,7 +80,7 @@ entities:
     entity: sensor.sveitsi_hissit
     attribute: text
     name: Hissit
-    icon: mdi:ski-lift
+    icon: mdi:gondola
   - type: attribute
     entity: sensor.sveitsi_rinteet
     attribute: text

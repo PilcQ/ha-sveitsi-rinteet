@@ -25,7 +25,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     async_add_entities(
         [
-            CounterSensor(coordinator, "lifts", "mdi:ski-lift"),
+            CounterSensor(coordinator, "lifts", "mdi:gondola"),
             CounterSensor(coordinator, "slopes", "mdi:ski"),
             CounterSensor(coordinator, "meininki", "mdi:party-popper", enabled=False),
             HoursSensor(coordinator, "hours_today", 0),

@@ -20,7 +20,7 @@ async def async_setup_entry(
 
 
 class OpenNowSensor(SveitsiEntity, BinarySensorEntity):
-    _attr_icon = "mdi:gondola"
+    _attr_icon = "mdi:clock-check-outline"
     _track_every_minute = True
     _platform_domain = "binary_sensor"
 
