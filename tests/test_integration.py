@@ -145,3 +145,26 @@ async def test_fixed_entity_ids(hass: HomeAssistant, aioclient_mock) -> None:
         "binary_sensor.sveitsi_auki_nyt",
     ):
         assert hass.states.get(entity_id) is not None, entity_id
+
+
+async def test_readme_markdown_card_renders(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """README:n Markdown-kortti löytää sensorin entiteetti-id:stä riippumatta."""
+    import yaml
+    from homeassistant.helpers.template import Template
+
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-23 12:00:00+02:00")
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    # Vanhoissa asennuksissa id voi olla eri: nimetään sensori uudelleen.
+    er.async_get(hass).async_update_entity(
+        "sensor.sveitsi_aukiolo_tanaan", new_entity_id="sensor.sveitsin_hiihtokeskus_aukiolo_tanaan"
+    )
+    await hass.async_block_till_done()
+
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    block = readme.split("Viikon aukiolot Markdown-korttina")[1].split("```yaml")[1].split("```")[0]
+    card = yaml.safe_load(block)
+    rendered = Template(card["content"], hass).async_render()
+    assert "**Ke 23.12.** 16–20" in rendered
+    assert "**To 24.12.** Suljettu (Jouluaatto)" in rendered

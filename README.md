@@ -93,14 +93,19 @@ entities:
 ```
 
 Viikon aukiolot Markdown-korttina. Liitä alla oleva YAML kortin **koodieditoriin** (*Näytä koodieditori*).
-Jos käytät visuaalista editoria, liitä *Sisältö*-kenttään vain `{% for %}`…`{% endfor %}`-rivit ilman sisennystä.
+Jos käytät visuaalista editoria, liitä *Sisältö*-kenttään vain `content:`-kohdan rivit ilman sisennystä.
+Kortti etsii aukiolosensorin itse, joten se toimii, vaikka entiteetin id olisi eri.
 
 ```yaml
 type: markdown
 title: Sveitsin aukiolot
 content: |
-  {% for d in state_attr('sensor.sveitsi_aukiolo_tanaan', 'week') or [] %}
+  {% set ns = namespace(week=[]) %}
+  {% for e in integration_entities('sveitsi_rinteet') if state_attr(e, 'week') %}{% set ns.week = state_attr(e, 'week') %}{% endfor %}
+  {% for d in ns.week %}
   - **{{ d.weekday | capitalize }} {{ d.date[8:10] | int }}.{{ d.date[5:7] | int }}.** {{ d.hours or '?' }}{% if d.note %} ({{ d.note }}){% endif %}
+  {% else %}
+  Aukioloaikoja ei löytynyt.
   {% endfor %}
 ```
 
