@@ -185,7 +185,8 @@ async def test_card_registered(hass: HomeAssistant, aioclient_mock) -> None:
 
     url = add_js.call_args.args[1]
     assert url.startswith("/sveitsi_rinteet/sveitsi-rinteet-card.js?v=")
-    add_js.assert_called_once()
+    # Sekä moderni että legacy (vanhat puhelimet / mobiilisovellus) käyttöliittymä lataa kortin.
+    assert [c.kwargs.get("es5", False) for c in add_js.call_args_list] == [False, True]
     (static,) = hass.http.async_register_static_paths.call_args.args[0]
     assert static.url_path == "/sveitsi_rinteet/sveitsi-rinteet-card.js"
     assert Path(static.path).is_file()
