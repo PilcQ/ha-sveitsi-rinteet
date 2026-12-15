@@ -8,4 +8,6 @@ NAME = "Sveitsin hiihtokeskus"
 UPDATE_INTERVAL = timedelta(minutes=15)
 # Viikkoaukiolot ja tiedotteet muuttuvat harvoin: haetaan tunnin välein.
 SCHEDULE_INTERVAL = timedelta(hours=1)
-USER_AGENT = "HomeAssistant-SveitsiRinteet/0.2.1 (+https://github.com/PilcQ/ha-sveitsi-rinteet)"
+# Ilmatieteen laitoksen ennuste päivittyy noin tunnin välein.
+WEATHER_INTERVAL = timedelta(minutes=30)
+USER_AGENT = "HomeAssistant-SveitsiRinteet/0.3.0 (+https://github.com/PilcQ/ha-sveitsi-rinteet)"

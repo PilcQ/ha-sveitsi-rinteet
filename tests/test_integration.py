@@ -13,11 +13,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.sveitsi_rinteet.const import DOMAIN
 from custom_components.sveitsi_rinteet.parser import HOURS_URL, POSTS_URL, SLOPES_URL
+from custom_components.sveitsi_rinteet.weather_fmi import FMI_URL
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLOPES = (FIXTURES / "rinteet.html").read_text(encoding="utf-8")
 CONTACT = (FIXTURES / "ota-yhteytta.html").read_text(encoding="utf-8")
 POSTS = (FIXTURES / "posts.json").read_text(encoding="utf-8")
+FMI = (FIXTURES / "fmi.xml").read_text(encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +31,7 @@ def _mock_all(aioclient_mock, slopes: str = SLOPES) -> None:
     aioclient_mock.get(SLOPES_URL, text=slopes)
     aioclient_mock.get(HOURS_URL, text=CONTACT)
     aioclient_mock.get(POSTS_URL, text=POSTS)
+    aioclient_mock.get(FMI_URL, text=FMI)  # vastaa mitä tahansa kyselyparametreja
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -120,6 +123,7 @@ async def test_optional_sources_fail(hass: HomeAssistant, aioclient_mock, freeze
     aioclient_mock.get(SLOPES_URL, text=SLOPES)
     aioclient_mock.get(HOURS_URL, status=500)
     aioclient_mock.get(POSTS_URL, status=500)
+    aioclient_mock.get(FMI_URL, status=500)
     await _setup(hass)
     assert hass.states.get(_entity_id(hass, "sensor", "lifts")).state == "2"
     assert hass.states.get(_entity_id(hass, "sensor", "hours_today")).state == "16–20"
@@ -190,3 +194,33 @@ async def test_card_registered(hass: HomeAssistant, aioclient_mock) -> None:
     (static,) = hass.http.async_register_static_paths.call_args.args[0]
     assert static.url_path == "/sveitsi_rinteet/sveitsi-rinteet-card.js"
     assert Path(static.path).is_file()
+
+
+async def test_temperature(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """Lämpötila ja sääsymboli Ilmatieteen laitoksen ennusteesta."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")  # päivä, ennusteen 10:00Z on lähin
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+
+    state = hass.states.get("sensor.sveitsi_lampotila")
+    assert state is not None
+    assert float(state.state) == -6.8
+    assert state.attributes["unit_of_measurement"] == "°C"
+    assert state.attributes["condition"] == "cloudy"
+    assert state.attributes["description"] == "Pilvistä"
+    assert state.attributes["icon"] == "mdi:weather-cloudy"
+    assert "Ilmatieteen laitos" in state.attributes["attribution"]
+
+
+async def test_temperature_failure_is_optional(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """Jos FMI ei vastaa, muut sensorit toimivat ja lämpötila on ei saatavilla."""
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    aioclient_mock.get(HOURS_URL, text=CONTACT)
+    aioclient_mock.get(POSTS_URL, text=POSTS)
+    aioclient_mock.get(FMI_URL, status=503)
+    await _setup(hass)
+
+    assert hass.states.get("sensor.sveitsi_lampotila").state == "unavailable"
+    assert hass.states.get("sensor.sveitsi_hissit").state == "2"

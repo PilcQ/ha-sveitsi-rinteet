@@ -29,6 +29,9 @@
       "hours_today": {
         "name": "Opening hours today"
       },
+      "temperature": {
+        "name": "Temperature"
+      },
       "hours_tomorrow": {
         "name": "Opening hours tomorrow"
       }

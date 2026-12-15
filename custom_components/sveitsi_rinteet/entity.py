@@ -22,6 +22,7 @@ OBJECT_IDS = {
     "hours_today": "aukiolo_tanaan",
     "hours_tomorrow": "aukiolo_huomenna",
     "open_now": "auki_nyt",
+    "temperature": "lampotila",
 }
 
 
