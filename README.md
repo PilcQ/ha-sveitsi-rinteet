@@ -67,9 +67,38 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 
 Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemisestä.
 
-## Esimerkkikortti
+## Kojelautakortti
 
-Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Manuaalinen**, ja liitä YAML.
+Integraatiossa on oma valmis kortti, joka ladataan automaattisesti: erillistä asennusta tai
+resurssin lisäystä ei tarvita.
+
+<img src="https://raw.githubusercontent.com/PilcQ/ha-sveitsi-rinteet/main/images/card-preview.png" alt="Sveitsin rinteet -kortti vaaleassa ja tummassa teemassa" width="720">
+
+Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**. Kortti näyttää:
+
+- onko rinne auki juuri nyt, ja milloin se sulkeutuu tai avautuu
+- avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
+- tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
+- koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä
+
+Kortin rivejä klikkaamalla aukeaa entiteetin tiedot. Kortti seuraa Home Assistantin teemaa
+(vaalea ja tumma) ja kieltä (suomi, muilla kielillä englanti).
+
+```yaml
+type: custom:sveitsi-rinteet-card
+title: Sveitsi
+show_counters: true   # hissit ja rinteet
+show_week: true       # viikon aukiolot
+```
+
+Kortti löytää integraation entiteetit itse. Jos olet vaihtanut entiteettien id:t, voit antaa ne
+editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`).
+
+Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
+
+## Muut korttiesimerkit
+
+Jos haluat koota näkymän Home Assistantin omista korteista, lisää kortti kohdassa **Muokkaa → Lisää kortti → Manuaalinen**, ja liitä YAML.
 
 ```yaml
 type: entities
@@ -140,6 +169,8 @@ or as a HACS custom repository on older versions, then add the integration (no o
 You get the number of open lifts and slopes (with totals), today's and tomorrow's opening hours
 (or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
 *open now* binary sensor. Data is scraped from the public website.
+A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
+(`type: custom:sveitsi-rinteet-card`).
 
 ## Kehitys
 

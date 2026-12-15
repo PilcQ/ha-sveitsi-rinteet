@@ -9,6 +9,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SveitsiClient
 from .coordinator import SveitsiCoordinator
+from .frontend import async_register_card
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
@@ -16,6 +17,7 @@ type SveitsiConfigEntry = ConfigEntry[SveitsiCoordinator]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SveitsiConfigEntry) -> bool:
+    await async_register_card(hass)
     coordinator = SveitsiCoordinator(hass, entry, SveitsiClient(async_get_clientsession(hass)))
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
