@@ -168,3 +168,24 @@ async def test_readme_markdown_card_renders(hass: HomeAssistant, aioclient_mock,
     rendered = Template(card["content"], hass).async_render()
     assert "**Ke 23.12.** 16–20" in rendered
     assert "**To 24.12.** Suljettu (Jouluaatto)" in rendered
+
+
+async def test_card_registered(hass: HomeAssistant, aioclient_mock) -> None:
+    """Kojelautakortti rekisteröidään automaattisesti, ja sen URL:ssa on versio välimuistin ohittamiseksi."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from custom_components.sveitsi_rinteet import frontend
+
+    _mock_all(aioclient_mock)
+    hass.config.components.add("frontend")
+    hass.http = MagicMock(async_register_static_paths=AsyncMock())
+    with patch.object(frontend, "add_extra_js_url") as add_js:
+        await _setup(hass)
+        assert await frontend.async_register_card(hass) == add_js.call_args.args[1]  # vain kerran
+
+    url = add_js.call_args.args[1]
+    assert url.startswith("/sveitsi_rinteet/sveitsi-rinteet-card.js?v=")
+    add_js.assert_called_once()
+    (static,) = hass.http.async_register_static_paths.call_args.args[0]
+    assert static.url_path == "/sveitsi_rinteet/sveitsi-rinteet-card.js"
+    assert Path(static.path).is_file()

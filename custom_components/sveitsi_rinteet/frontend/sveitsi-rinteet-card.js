@@ -1,0 +1,509 @@
+/*
+ * Sveitsin rinteet -kortti (Hyvinkää).
+ * Integraatio sveitsi_rinteet lataa tämän tiedoston automaattisesti, joten erillistä asennusta ei tarvita.
+ * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
+ */
+
+const CARD_VERSION = "0.2.0";
+const DOMAIN = "sveitsi_rinteet";
+
+// Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
+const ENTITIES = {
+  open_now: { id: "binary_sensor.sveitsi_auki_nyt", key: "open_now" },
+  lifts: { id: "sensor.sveitsi_hissit", key: "lifts" },
+  slopes: { id: "sensor.sveitsi_rinteet", key: "slopes" },
+  today: { id: "sensor.sveitsi_aukiolo_tanaan", key: "hours_today" },
+  tomorrow: { id: "sensor.sveitsi_aukiolo_huomenna", key: "hours_tomorrow" },
+};
+
+const TEXTS = {
+  fi: {
+    title: "Sveitsi",
+    open_now: "Auki nyt",
+    closed_now: "Suljettu nyt",
+    closed_today: "Suljettu tänään",
+    opens_at: "Avautuu klo {t}",
+    lifts: "Hissit",
+    slopes: "Rinteet",
+    today: "Tänään",
+    tomorrow: "Huomenna",
+    pill_open: "AUKI",
+    pill_open_now: "AUKI NYT",
+    pill_opens: "AVAUTUU",
+    pill_ended: "PÄÄTTYNYT",
+    pill_closed: "SULJETTU",
+    pill_unknown: "EI TIETOA",
+    closes_in: "sulkeutuu klo {t} ({d})",
+    opens_in: "avautuu klo {t} ({d})",
+    day_ended: "päivä päättyi klo {t}",
+    no_hours: "Ei aukioloa",
+    unknown: "Aukioloa ei löytynyt",
+    exception: "Poikkeusaukiolo",
+    news: "Tiedote",
+    week: "Viikko",
+    closed_short: "kiinni",
+    updated: "Päivitetty {d} sitten",
+    just_now: "Päivitetty juuri nyt",
+    missing: "Sveitsin rinteet -integraatiota ei löytynyt. Lisää se kohdassa Asetukset → Laitteet ja palvelut.",
+    min: "min",
+    h: "h",
+    d: "pv",
+    picker_name: "Sveitsin rinteet",
+    picker_desc: "Hyvinkään Sveitsin hissit, rinteet ja aukiolot yhdellä kortilla.",
+  },
+  en: {
+    title: "Sveitsi",
+    open_now: "Open now",
+    closed_now: "Closed now",
+    closed_today: "Closed today",
+    opens_at: "Opens at {t}",
+    lifts: "Lifts",
+    slopes: "Slopes",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    pill_open: "OPEN",
+    pill_open_now: "OPEN NOW",
+    pill_opens: "OPENS",
+    pill_ended: "ENDED",
+    pill_closed: "CLOSED",
+    pill_unknown: "UNKNOWN",
+    closes_in: "closes at {t} ({d})",
+    opens_in: "opens at {t} ({d})",
+    day_ended: "closed at {t}",
+    no_hours: "Not open",
+    unknown: "No opening hours found",
+    exception: "Exception",
+    news: "News",
+    week: "Week",
+    closed_short: "closed",
+    updated: "Updated {d} ago",
+    just_now: "Updated just now",
+    missing: "Sveitsi slopes integration not found. Add it under Settings → Devices & services.",
+    min: "min",
+    h: "h",
+    d: "d",
+    picker_name: "Sveitsi slopes",
+    picker_desc: "Lifts, slopes and opening hours of Sveitsi ski centre, Hyvinkää.",
+  },
+};
+
+const WEEKDAYS = {
+  fi: ["su", "ma", "ti", "ke", "to", "pe", "la"],
+  en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+};
+
+const ICONS = {
+  open: "mdi:check-bold",
+  closed: "mdi:close-thick",
+  opens: "mdi:clock-outline",
+  ended: "mdi:weather-night",
+  unknown: "mdi:help",
+  tomorrow: "mdi:calendar-arrow-right",
+};
+
+function lang(hass) {
+  const language = (hass && hass.language) || "fi";
+  return language.startsWith("fi") ? "fi" : "en";
+}
+
+function fmt(str, vars) {
+  return str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ""));
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+let TIME_ZONE;
+
+function clockText(iso) {
+  // "16" tai "16.30" suomalaiseen tapaan, Home Assistantin aikavyöhykkeellä.
+  let h;
+  let m;
+  try {
+    const parts = new Intl.DateTimeFormat("fi-FI", { hour: "numeric", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE })
+      .formatToParts(new Date(iso));
+    h = Number(parts.find((p) => p.type === "hour").value);
+    m = Number(parts.find((p) => p.type === "minute").value);
+  } catch (e) {
+    const d = new Date(iso);
+    h = d.getHours();
+    m = d.getMinutes();
+  }
+  return m ? `${h}.${String(m).padStart(2, "0")}` : String(h);
+}
+
+function durationText(ms, t) {
+  const mins = Math.max(1, Math.round(ms / 60000));
+  if (mins < 60) return `${mins} ${t.min}`;
+  const h = Math.floor(mins / 60);
+  if (h >= 24) return `${Math.floor(h / 24)} ${t.d}`;
+  const m = mins % 60;
+  return m ? `${h} ${t.h} ${m} ${t.min}` : `${h} ${t.h}`;
+}
+
+function dayLabel(isoDate, l) {
+  if (!isoDate) return "";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const wd = WEEKDAYS[l][new Date(y, m - 1, d).getDay()];
+  return `${wd} ${d}.${m}.`;
+}
+
+class SveitsiRinteetCard extends HTMLElement {
+  static getStubConfig() {
+    return { title: "Sveitsi" };
+  }
+
+  static getConfigForm() {
+    const entity = (domain) => ({ entity: { filter: { domain, integration: DOMAIN } } });
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "show_counters", selector: { boolean: {} } },
+            { name: "show_week", selector: { boolean: {} } },
+          ],
+        },
+        {
+          type: "expandable",
+          name: "entities",
+          title: "Entiteetit / Entities",
+          schema: [
+            { name: "open_now", selector: entity("binary_sensor") },
+            { name: "lifts", selector: entity("sensor") },
+            { name: "slopes", selector: entity("sensor") },
+            { name: "today", selector: entity("sensor") },
+            { name: "tomorrow", selector: entity("sensor") },
+          ],
+        },
+      ],
+      computeLabel: (s) =>
+        ({
+          title: "Otsikko / Title",
+          show_counters: "Hissit ja rinteet / Lifts and slopes",
+          show_week: "Viikon aukiolot / Week",
+          open_now: "Auki nyt / Open now",
+          lifts: "Hissit / Lifts",
+          slopes: "Rinteet / Slopes",
+          today: "Aukiolo tänään / Hours today",
+          tomorrow: "Aukiolo huomenna / Hours tomorrow",
+        })[s.name],
+    };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { show_counters: true, show_week: true, ...config, entities: { ...(config.entities || {}) } };
+    this._signature = null;
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const ids = this._ids();
+    // Piirretään uudelleen vain, kun omat entiteetit muuttuvat (tai minuutti vaihtuu laskureita varten).
+    const sig = Object.values(ids).map((id) => hass.states[id]).concat(Math.floor(Date.now() / 60000), hass.language);
+    if (this._signature && sig.every((v, i) => v === this._signature[i])) return;
+    this._signature = sig;
+    this._render();
+  }
+
+  getCardSize() {
+    return 7;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6 };
+  }
+
+  _ids() {
+    const hass = this._hass;
+    const out = {};
+    for (const [name, def] of Object.entries(ENTITIES)) {
+      const configured = this._config.entities[name] || this._config[name];
+      if (configured) {
+        out[name] = configured;
+      } else if (hass.states[def.id]) {
+        out[name] = def.id;
+      } else {
+        const found = Object.values(hass.entities || {}).find(
+          (e) => e.platform === DOMAIN && e.translation_key === def.key,
+        );
+        out[name] = found ? found.entity_id : def.id;
+      }
+    }
+    return out;
+  }
+
+  _moreInfo(entityId) {
+    const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+    ev.detail = { entityId };
+    this.dispatchEvent(ev);
+  }
+
+  _todayStatus(st, t) {
+    if (!st || st.state === "unavailable" || st.state === "unknown") {
+      return { kind: "unknown", pill: t.pill_unknown, sub: t.unknown };
+    }
+    const a = st.attributes;
+    if (a.open === false) return { kind: "closed", pill: t.pill_closed, sub: t.no_hours };
+    if (!a.opens || !a.closes) return { kind: "unknown", pill: t.pill_unknown, sub: esc(st.state) };
+    const now = Date.now();
+    const opens = new Date(a.opens).getTime();
+    const closes = new Date(a.closes).getTime();
+    if (now < opens) {
+      return { kind: "opens", pill: t.pill_opens, sub: fmt(t.opens_in, { t: clockText(a.opens), d: durationText(opens - now, t) }) };
+    }
+    if (now < closes) {
+      return { kind: "open", pill: t.pill_open_now, sub: fmt(t.closes_in, { t: clockText(a.closes), d: durationText(closes - now, t) }) };
+    }
+    return { kind: "ended", pill: t.pill_ended, sub: fmt(t.day_ended, { t: clockText(a.closes) }) };
+  }
+
+  _tomorrowStatus(st, t) {
+    if (!st || st.state === "unavailable" || st.state === "unknown") {
+      return { kind: "unknown", pill: t.pill_unknown, sub: t.unknown };
+    }
+    const a = st.attributes;
+    if (a.open === false) return { kind: "closed", pill: t.pill_closed, sub: t.no_hours };
+    return { kind: "tomorrow", pill: t.pill_open, sub: "" };
+  }
+
+  _dayRow(name, label, st, status, l, t) {
+    const a = (st && st.attributes) || {};
+    const hours = st && a.open !== false && !["unknown", "unavailable"].includes(st.state) ? st.state : null;
+    const chips = [];
+    if (hours) chips.push(`<span class="chip"><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(hours)}</span>`);
+    if (a.source === "poikkeus") chips.push(`<span class="chip warn"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${t.exception}</span>`);
+    const note = a.note
+      ? `<div class="note">${esc(a.note)}${a.link ? ` · <a href="${esc(a.link)}" target="_blank" rel="noopener">${t.news} ›</a>` : ""}</div>`
+      : "";
+    const icon = status.kind === "tomorrow" ? ICONS.tomorrow : ICONS[status.kind];
+    return `
+      <div class="row" data-entity="${esc(st ? st.entity_id : "")}">
+        <div class="status ${status.kind}"><ha-icon icon="${icon}"></ha-icon></div>
+        <div class="main">
+          <div class="line">
+            <span class="name">${label} <span class="date">${dayLabel(a.date, l)}</span></span>
+            <span class="pill ${status.kind}">${status.pill}</span>
+          </div>
+          ${status.sub ? `<div class="sub"><span class="dot ${status.kind}"></span>${status.sub}</div>` : ""}
+          ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}
+          ${note}
+        </div>
+      </div>`;
+  }
+
+  _counter(name, label, icon, st) {
+    const ok = st && !["unknown", "unavailable"].includes(st.state);
+    const open = ok ? Number(st.state) : 0;
+    const total = ok && st.attributes.total ? Number(st.attributes.total) : null;
+    const segs = total
+      ? Array.from({ length: total }, (_, i) => `<span class="seg${i < open ? " on" : ""}"></span>`).join("")
+      : "";
+    return `
+      <div class="counter" data-entity="${esc(st ? st.entity_id : "")}">
+        <div class="counter-head"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></div>
+        <div class="counter-value">${ok ? open : "–"}<span class="of">${total ? ` / ${total}` : ""}</span></div>
+        <div class="segs">${segs}</div>
+      </div>`;
+  }
+
+  _week(st, l, t) {
+    const week = (st && st.attributes.week) || [];
+    if (!week.length) return "";
+    const days = week
+      .map((d, i) => {
+        const closed = !d.hours || d.hours.toLowerCase().startsWith("suljettu");
+        const [, m, dd] = (d.date || "").split("-").map(Number);
+        const wd = dayLabel(d.date, l).split(" ")[0];
+        return `
+          <div class="day${i === 0 ? " current" : ""}${closed ? " closed" : ""}${d.note ? " special" : ""}" title="${esc(d.note || "")}">
+            <span class="wd">${esc(wd)}</span>
+            <span class="dd">${dd}.${m}.</span>
+            <span class="hh">${closed ? t.closed_short : esc(d.hours)}</span>
+          </div>`;
+      })
+      .join("");
+    return `<div class="section-title">${t.week}</div><div class="week">${days}</div>`;
+  }
+
+  _badge(openNow, today, t) {
+    if (openNow && openNow.state === "on") return { cls: "open", text: t.open_now, icon: "mdi:ski" };
+    const a = (today && today.attributes) || {};
+    if (a.open === false) return { cls: "closed", text: t.closed_today, icon: "mdi:close-circle-outline" };
+    if (a.opens && Date.now() < new Date(a.opens).getTime()) {
+      return { cls: "soon", text: fmt(t.opens_at, { t: clockText(a.opens) }), icon: "mdi:clock-outline" };
+    }
+    return { cls: "closed", text: t.closed_now, icon: "mdi:weather-night" };
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const hass = this._hass;
+    TIME_ZONE = (hass.config && hass.config.time_zone) || undefined;
+    const l = lang(hass);
+    const t = TEXTS[l];
+    const ids = this._ids();
+    const s = Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, hass.states[id]]));
+    const title = esc(this._config.title ?? t.title);
+
+    if (!s.lifts && !s.today && !s.open_now) {
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="missing">${t.missing}</div></ha-card>`;
+      return;
+    }
+
+    const badge = this._badge(s.open_now, s.today, t);
+    const updatedSrc = s.lifts || s.today;
+    let updated = "";
+    if (updatedSrc && updatedSrc.last_updated) {
+      const ago = Date.now() - new Date(updatedSrc.last_updated).getTime();
+      updated = ago < 60000 ? t.just_now : fmt(t.updated, { d: durationText(ago, t) });
+    }
+
+    this.shadowRoot.innerHTML = `
+      <style>${STYLE}</style>
+      <ha-card>
+        <div class="header">
+          <div class="title"><ha-icon icon="mdi:ski"></ha-icon><span>${title}</span></div>
+          <div class="badge ${badge.cls}" data-entity="${esc(ids.open_now)}"><ha-icon icon="${badge.icon}"></ha-icon>${badge.text}</div>
+          <svg class="wave" viewBox="0 0 400 24" preserveAspectRatio="none"><path d="M0 24 L0 14 Q100 2 200 12 T400 8 L400 24 Z"></path></svg>
+        </div>
+        <div class="body">
+          ${this._config.show_counters ? `<div class="counters">${this._counter("lifts", t.lifts, "mdi:gondola", s.lifts)}${this._counter("slopes", t.slopes, "mdi:ski", s.slopes)}</div>` : ""}
+          ${this._dayRow("today", t.today, s.today, this._todayStatus(s.today, t), l, t)}
+          ${this._dayRow("tomorrow", t.tomorrow, s.tomorrow, this._tomorrowStatus(s.tomorrow, t), l, t)}
+          ${this._config.show_week ? this._week(s.today, l, t) : ""}
+          <div class="footer">
+            <a href="https://sveitsinhiihtokeskus.fi/rinteet/" target="_blank" rel="noopener">sveitsinhiihtokeskus.fi</a>
+            <span>${updated}</span>
+          </div>
+        </div>
+      </ha-card>`;
+
+    this.shadowRoot.querySelectorAll("[data-entity]").forEach((el) => {
+      if (!el.dataset.entity) return;
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        this._moreInfo(el.dataset.entity);
+      });
+    });
+  }
+}
+
+const STYLE = `
+  :host { display: block; }
+  ha-card { overflow: hidden; }
+  ha-icon { --mdc-icon-size: 18px; display: inline-flex; }
+  .header {
+    position: relative;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 18px 28px;
+    background: linear-gradient(120deg, #0b3a82 0%, #1565c0 55%, #2a8be0 100%);
+    color: #fff;
+  }
+  .title { display: flex; align-items: center; gap: 10px; font-size: 1.35em; font-weight: 600; min-width: 0; }
+  .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title ha-icon { --mdc-icon-size: 26px; color: #ffd54f; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; cursor: pointer;
+    padding: 4px 11px; border-radius: 999px; font-size: 0.85em; font-weight: 600;
+    background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.28);
+  }
+  .badge ha-icon { --mdc-icon-size: 16px; }
+  .badge.open { background: rgba(46, 204, 113, 0.9); border-color: transparent; }
+  .badge.soon { background: rgba(255,255,255,0.22); }
+  .badge.closed { background: rgba(229, 57, 53, 0.85); border-color: transparent; }
+  .wave { position: absolute; left: 0; right: 0; bottom: -1px; width: 100%; height: 18px; }
+  .wave path { fill: var(--ha-card-background, var(--card-background-color, #fff)); }
+  .body { padding: 4px 16px 12px; }
+
+  .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 6px; }
+  .counter {
+    cursor: pointer; padding: 10px 12px; border-radius: 12px;
+    background: var(--secondary-background-color, rgba(127,127,127,0.08));
+  }
+  .counter-head { display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 0.85em; font-weight: 500; }
+  .counter-head ha-icon { color: #1e88e5; --mdc-icon-size: 18px; }
+  .counter-value { font-size: 1.7em; font-weight: 700; line-height: 1.2; margin-top: 2px; color: var(--primary-text-color); }
+  .counter-value .of { font-size: 0.55em; font-weight: 500; color: var(--secondary-text-color); }
+  .segs { display: flex; gap: 3px; margin-top: 6px; }
+  .seg { flex: 1; height: 6px; border-radius: 3px; background: var(--divider-color, rgba(127,127,127,0.25)); }
+  .seg.on { background: #2ecc71; }
+
+  .row { display: flex; gap: 14px; padding: 12px 0; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,0.2)); }
+  .status {
+    flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .status ha-icon { --mdc-icon-size: 22px; }
+  .status.open { background: rgba(46,204,113,0.16); color: #1fa65a; }
+  .status.closed { background: rgba(229,57,53,0.14); color: #e53935; }
+  .status.opens, .status.tomorrow { background: rgba(30,136,229,0.14); color: #1e88e5; }
+  .status.ended, .status.unknown { background: rgba(127,127,127,0.14); color: var(--secondary-text-color); }
+  .main { flex: 1; min-width: 0; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .name { font-weight: 600; font-size: 1.05em; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .date { font-weight: 400; color: var(--secondary-text-color); font-size: 0.9em; margin-left: 2px; }
+  .pill {
+    flex-shrink: 0; padding: 2px 9px; border-radius: 999px; font-size: 0.72em; font-weight: 700; letter-spacing: 0.04em;
+    border: 1px solid currentColor;
+  }
+  .pill.open { color: #1fa65a; background: rgba(46,204,113,0.12); border-color: rgba(46,204,113,0.35); }
+  .pill.closed { color: #e53935; background: rgba(229,57,53,0.1); border-color: rgba(229,57,53,0.3); }
+  .pill.opens, .pill.tomorrow { color: #1e88e5; background: rgba(30,136,229,0.1); border-color: rgba(30,136,229,0.3); }
+  .pill.ended, .pill.unknown { color: var(--secondary-text-color); background: rgba(127,127,127,0.1); border-color: rgba(127,127,127,0.3); }
+  .sub { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 0.9em; color: var(--secondary-text-color); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--secondary-text-color); flex-shrink: 0; }
+  .dot.open { background: #2ecc71; }
+  .dot.closed { background: #e53935; }
+  .dot.opens, .dot.tomorrow { background: #1e88e5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 8px; font-size: 0.82em;
+    color: var(--primary-text-color); background: var(--secondary-background-color, rgba(127,127,127,0.1));
+    border: 1px solid var(--divider-color, rgba(127,127,127,0.2));
+  }
+  .chip ha-icon { --mdc-icon-size: 15px; color: var(--secondary-text-color); }
+  .chip.warn ha-icon { color: #f39c12; }
+  .note {
+    margin-top: 8px; padding: 2px 0 2px 10px; border-left: 3px solid #1e88e5;
+    font-size: 0.88em; color: var(--secondary-text-color);
+  }
+  .note a { color: var(--primary-color, #1e88e5); text-decoration: none; }
+
+  .section-title { margin: 12px 0 6px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .day {
+    display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 10px; min-width: 0;
+    background: var(--secondary-background-color, rgba(127,127,127,0.08)); position: relative;
+  }
+  .day .wd { font-size: 0.75em; font-weight: 700; text-transform: capitalize; color: var(--primary-text-color); }
+  .day .dd { font-size: 0.68em; color: var(--secondary-text-color); }
+  .day .hh { margin-top: 3px; font-size: 0.72em; font-weight: 600; color: var(--primary-text-color); white-space: nowrap; }
+  .day.current { box-shadow: inset 0 0 0 2px #1e88e5; }
+  .day.closed .hh { color: #e53935; }
+  .day.special::after {
+    content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f39c12;
+  }
+  .footer { display: flex; justify-content: space-between; margin-top: 12px; font-size: 0.75em; color: var(--secondary-text-color); }
+  .footer a { color: inherit; text-decoration: none; }
+  .missing { padding: 16px; color: var(--secondary-text-color); }
+`;
+
+if (!customElements.get("sveitsi-rinteet-card")) {
+  customElements.define("sveitsi-rinteet-card", SveitsiRinteetCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "sveitsi-rinteet-card",
+    name: "Sveitsin rinteet",
+    description: TEXTS.fi.picker_desc,
+    preview: true,
+    documentationURL: "https://github.com/PilcQ/ha-sveitsi-rinteet#kojelautakortti",
+  });
+  console.info(`%c SVEITSI-RINTEET-CARD %c ${CARD_VERSION} `, "color:#fff;background:#1565c0;font-weight:700", "color:#1565c0;background:#fff");
+}
