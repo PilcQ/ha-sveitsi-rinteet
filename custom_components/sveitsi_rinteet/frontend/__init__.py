@@ -33,5 +33,8 @@ async def async_register_card(hass: HomeAssistant) -> str | None:
     # ?v=… pakottaa selaimen hakemaan uuden kortin päivityksen jälkeen.
     url = f"{URL_BASE}/{CARD_FILE}?v={version}"
     add_extra_js_url(hass, url)
+    # Vanhemmat puhelimet (esim. iOS < 18.4 tai vanha Android WebView, myös Home Assistant -sovelluksessa)
+    # saavat käyttöliittymän legacy-version, joka lataa vain es5-listan skriptit.
+    add_extra_js_url(hass, url, es5=True)
     hass.data[_REGISTERED] = url
     return url

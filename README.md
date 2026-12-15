@@ -95,6 +95,8 @@ Kortti löytää integraation entiteetit itse. Jos olet vaihtanut entiteettien i
 editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`).
 
 Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
+Home Assistant -mobiilisovelluksessa tyhjennä välimuisti: **Asetukset → Mobiilisovellus (Companion app) →
+Vianetsintä (Debugging) → Reset frontend cache**, ja avaa sovellus uudelleen.
 
 ## Muut korttiesimerkit
 
