@@ -29,6 +29,9 @@
       "hours_today": {
         "name": "Aukiolo tänään"
       },
+      "temperature": {
+        "name": "Lämpötila"
+      },
       "hours_tomorrow": {
         "name": "Aukiolo huomenna"
       }

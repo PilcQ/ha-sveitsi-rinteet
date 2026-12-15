@@ -128,3 +128,20 @@ def test_hours_for_precedence() -> None:
     assert hours_for(monday, schedule, closed_header, monday).text() == "Suljettu"
     # Eilinen yläkulma ei koske tätä päivää
     assert hours_for(monday, schedule, closed_header, date(2026, 12, 13)).source == "viikko"
+
+
+def test_fmi_forecast_nearest_hour():
+    from datetime import datetime, timezone
+
+    from custom_components.sveitsi_rinteet.weather_fmi import forecast_url, parse_forecast
+
+    xml = (FIXTURES / "fmi.xml").read_text(encoding="utf-8")
+    now = datetime(2026, 12, 15, 10, 20, tzinfo=timezone.utc)
+    weather = parse_forecast(xml, now)
+    assert weather.time == datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc)
+    assert weather.temperature == -6.77
+    assert weather.symbol == 3 and weather.condition == "cloudy" and weather.description == "Pilvistä"
+    # Liian kaukana nykyhetkestä: ei vanhentunutta säätä.
+    assert parse_forecast(xml, datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)) is None
+    url = forecast_url(now)
+    assert "starttime=2026-12-15T10%3A00%3A00Z" in url and "latlon=60.634%2C24.836" in url

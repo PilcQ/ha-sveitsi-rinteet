@@ -5,15 +5,18 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.sun import is_up
 from homeassistant.util import dt as dt_util
 
 from . import SveitsiConfigEntry
 from .coordinator import SveitsiCoordinator
 from .entity import SveitsiEntity, as_datetime
 from .parser import Counter
+from .weather_fmi import ATTRIBUTION, ICONS, Weather
 
 CLOSED = "Suljettu"
 WEEKDAY_NAMES = ["ma", "ti", "ke", "to", "pe", "la", "su"]
@@ -30,6 +33,7 @@ async def async_setup_entry(
             CounterSensor(coordinator, "meininki", "mdi:party-popper", enabled=False),
             HoursSensor(coordinator, "hours_today", 0),
             HoursSensor(coordinator, "hours_tomorrow", 1),
+            TemperatureSensor(coordinator, "temperature"),
         ]
     )
 
@@ -108,3 +112,56 @@ class HoursSensor(SveitsiEntity, SensorEntity):
                 )
             attrs["week"] = week
         return attrs
+
+
+NIGHT = {"sunny": "clear-night", "partlycloudy": "partlycloudy-night"}
+NIGHT_ICONS = {"clear-night": ICONS["clear-night"], "partlycloudy-night": "mdi:weather-night-partly-cloudy"}
+
+
+class TemperatureSensor(SveitsiEntity, SensorEntity):
+    """Lämpötila ja sääsymboli Ilmatieteen laitoksen ennusteesta rinteiden kohdalle."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 0
+    _attr_attribution = ATTRIBUTION
+
+    def _weather(self) -> Weather | None:
+        data = self.coordinator.data
+        return data.weather if data else None
+
+    def _condition(self) -> str | None:
+        weather = self._weather()
+        if not weather or not weather.condition:
+            return None
+        if weather.condition in NIGHT and not is_up(self.hass):
+            return NIGHT[weather.condition]
+        return weather.condition
+
+    @property
+    def available(self) -> bool:
+        weather = self._weather()
+        return super().available and weather is not None and weather.temperature is not None
+
+    @property
+    def native_value(self) -> float | None:
+        weather = self._weather()
+        return round(weather.temperature, 1) if weather and weather.temperature is not None else None
+
+    @property
+    def icon(self) -> str:
+        condition = self._condition()
+        return NIGHT_ICONS.get(condition) or ICONS.get(condition or "", "mdi:thermometer")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        weather = self._weather()
+        if not weather:
+            return {}
+        return {
+            "condition": self._condition(),
+            "description": weather.description,
+            "symbol": weather.symbol,
+            "forecast_time": weather.time.isoformat(),
+        }

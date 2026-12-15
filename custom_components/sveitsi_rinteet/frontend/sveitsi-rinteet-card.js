@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.2.1";
+const CARD_VERSION = "0.3.0";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -14,6 +14,23 @@ const ENTITIES = {
   slopes: { id: "sensor.sveitsi_rinteet", key: "slopes" },
   today: { id: "sensor.sveitsi_aukiolo_tanaan", key: "hours_today" },
   tomorrow: { id: "sensor.sveitsi_aukiolo_huomenna", key: "hours_tomorrow" },
+  weather: { id: "sensor.sveitsi_lampotila", key: "temperature" },
+};
+
+// Home Assistantin sääolosuhde → kuvake.
+const WEATHER_ICONS = {
+  sunny: "mdi:weather-sunny",
+  "clear-night": "mdi:weather-night",
+  partlycloudy: "mdi:weather-partly-cloudy",
+  "partlycloudy-night": "mdi:weather-night-partly-cloudy",
+  cloudy: "mdi:weather-cloudy",
+  rainy: "mdi:weather-rainy",
+  pouring: "mdi:weather-pouring",
+  snowy: "mdi:weather-snowy",
+  "snowy-rainy": "mdi:weather-snowy-rainy",
+  lightning: "mdi:weather-lightning",
+  "lightning-rainy": "mdi:weather-lightning-rainy",
+  fog: "mdi:weather-fog",
 };
 
 const TEXTS = {
@@ -48,6 +65,7 @@ const TEXTS = {
     min: "min",
     h: "h",
     d: "pv",
+    weather_src: "Sää: Ilmatieteen laitos",
     picker_name: "Sveitsin rinteet",
     picker_desc: "Hyvinkään Sveitsin hissit, rinteet ja aukiolot yhdellä kortilla.",
   },
@@ -82,6 +100,7 @@ const TEXTS = {
     min: "min",
     h: "h",
     d: "d",
+    weather_src: "Weather: FMI",
     picker_name: "Sveitsi slopes",
     picker_desc: "Lifts, slopes and opening hours of Sveitsi ski centre, Hyvinkää.",
   },
@@ -165,6 +184,7 @@ class SveitsiRinteetCard extends HTMLElement {
           schema: [
             { name: "show_counters", selector: { boolean: {} } },
             { name: "show_week", selector: { boolean: {} } },
+            { name: "show_weather", selector: { boolean: {} } },
           ],
         },
         {
@@ -177,6 +197,7 @@ class SveitsiRinteetCard extends HTMLElement {
             { name: "slopes", selector: entity("sensor") },
             { name: "today", selector: entity("sensor") },
             { name: "tomorrow", selector: entity("sensor") },
+            { name: "weather", selector: entity("sensor") },
           ],
         },
       ],
@@ -185,6 +206,8 @@ class SveitsiRinteetCard extends HTMLElement {
           title: "Otsikko / Title",
           show_counters: "Hissit ja rinteet / Lifts and slopes",
           show_week: "Viikon aukiolot / Week",
+          show_weather: "Sää / Weather",
+          weather: "Lämpötila / Temperature",
           open_now: "Auki nyt / Open now",
           lifts: "Hissit / Lifts",
           slopes: "Rinteet / Slopes",
@@ -196,7 +219,7 @@ class SveitsiRinteetCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { show_counters: true, show_week: true, ...config, entities: { ...(config.entities || {}) } };
+    this._config = { show_counters: true, show_week: true, show_weather: true, ...config, entities: { ...(config.entities || {}) } };
     this._signature = null;
     if (this._hass) this._render();
   }
@@ -331,6 +354,20 @@ class SveitsiRinteetCard extends HTMLElement {
     return `<div class="section-title">${t.week}</div><div class="week">${days}</div>`;
   }
 
+  _weather(st, id) {
+    if (!this._config.show_weather || !st || ["unknown", "unavailable"].includes(st.state)) return "";
+    const value = Number(st.state);
+    if (Number.isNaN(value)) return "";
+    const a = st.attributes;
+    const icon = WEATHER_ICONS[a.condition] || a.icon || "mdi:thermometer";
+    const unit = a.unit_of_measurement || "°C";
+    return `
+      <div class="weather" data-entity="${esc(id)}" title="${esc(a.description || "")}">
+        <ha-icon icon="${esc(icon)}"></ha-icon>
+        <span class="temp">${Math.round(value)}<span class="unit">${esc(unit)}</span></span>
+      </div>`;
+  }
+
   _badge(openNow, today, t) {
     if (openNow && openNow.state === "on") return { cls: "open", text: t.open_now, icon: "mdi:ski" };
     const a = (today && today.attributes) || {};
@@ -370,7 +407,8 @@ class SveitsiRinteetCard extends HTMLElement {
       <ha-card>
         <div class="header">
           <div class="title"><ha-icon icon="mdi:ski"></ha-icon><span>${title}</span></div>
-          <div class="badge ${badge.cls}" data-entity="${esc(ids.open_now)}"><ha-icon icon="${badge.icon}"></ha-icon>${badge.text}</div>
+          ${this._weather(s.weather, ids.weather)}
+          <div class="side"><div class="badge ${badge.cls}" data-entity="${esc(ids.open_now)}"><ha-icon icon="${badge.icon}"></ha-icon>${badge.text}</div></div>
           <svg class="wave" viewBox="0 0 400 24" preserveAspectRatio="none"><path d="M0 24 L0 14 Q100 2 200 12 T400 8 L400 24 Z"></path></svg>
         </div>
         <div class="body">
@@ -380,7 +418,7 @@ class SveitsiRinteetCard extends HTMLElement {
           ${this._config.show_week ? this._week(s.today, l, t) : ""}
           <div class="footer">
             <a href="https://sveitsinhiihtokeskus.fi/rinteet/" target="_blank" rel="noopener">sveitsinhiihtokeskus.fi</a>
-            <span>${updated}</span>
+            <span>${updated}${s.weather && this._config.show_weather ? ` · ${t.weather_src}` : ""}</span>
           </div>
         </div>
       </ha-card>`;
@@ -401,14 +439,22 @@ const STYLE = `
   ha-icon { --mdc-icon-size: 18px; display: inline-flex; }
   .header {
     position: relative;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 16px 18px 28px;
     background: linear-gradient(120deg, #0b3a82 0%, #1565c0 55%, #2a8be0 100%);
     color: #fff;
   }
-  .title { display: flex; align-items: center; gap: 10px; font-size: 1.35em; font-weight: 600; min-width: 0; }
+  .title { flex: 1 1 0; display: flex; align-items: center; gap: 10px; font-size: 1.35em; font-weight: 600; min-width: 0; }
+  .weather {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 6px; cursor: pointer;
+    padding: 2px 10px; border-radius: 999px; background: rgba(255,255,255,0.12);
+  }
+  .weather ha-icon { --mdc-icon-size: 26px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.25)); }
+  .weather .temp { font-size: 1.3em; font-weight: 600; letter-spacing: -0.01em; }
+  .weather .unit { font-size: 0.6em; font-weight: 500; opacity: 0.85; margin-left: 2px; vertical-align: top; }
   .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title ha-icon { --mdc-icon-size: 26px; color: #ffd54f; }
+  .side { flex: 1 1 0; display: flex; justify-content: flex-end; min-width: 0; }
   .badge {
     display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; cursor: pointer;
     padding: 4px 11px; border-radius: 999px; font-size: 0.85em; font-weight: 600;
@@ -490,7 +536,7 @@ const STYLE = `
   .day.special::after {
     content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f39c12;
   }
-  .footer { display: flex; justify-content: space-between; margin-top: 12px; font-size: 0.75em; color: var(--secondary-text-color); }
+  .footer { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; margin-top: 12px; font-size: 0.75em; color: var(--secondary-text-color); }
   .footer a { color: inherit; text-decoration: none; }
   .missing { padding: 16px; color: var(--secondary-text-color); }
 `;

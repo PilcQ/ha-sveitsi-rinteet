@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import aiohttp
 
+from homeassistant.util import dt as dt_util
+
 from .const import USER_AGENT
 from .parser import (
     HOURS_URL,
@@ -14,6 +16,7 @@ from .parser import (
     parse_slopes_page,
     parse_weekly_hours,
 )
+from .weather_fmi import Weather, forecast_url, parse_forecast
 
 
 class SveitsiApiError(Exception):
@@ -50,3 +53,7 @@ class SveitsiClient:
         if not isinstance(posts, list):
             raise SveitsiApiError("Tiedotteiden vastaus ei ollut lista")
         return parse_posts(posts)
+
+    async def weather(self) -> Weather | None:
+        now = dt_util.utcnow()
+        return parse_forecast(await self._get(forecast_url(now)), now)

@@ -15,8 +15,8 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-pilcq-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/pilcq)
 
 Näyttää Hyvinkään [Sveitsin hiihtokeskuksen](https://sveitsinhiihtokeskus.fi/rinteet/) rinnetilanteen
-Home Assistantissa: avoimet hissit (x/5) ja rinteet (x/10), tämän ja huomisen päivän aukioloajat
-sekä tiedon, onko rinne juuri nyt auki.
+Home Assistantissa: avoimet hissit (x/5) ja rinteet (x/10), tämän ja huomisen päivän aukioloajat,
+tiedon, onko rinne juuri nyt auki, sekä rinteiden lämpötilan ja sään Ilmatieteen laitokselta.
 *Shows the open lifts, open slopes and opening hours of Sveitsi ski centre in Hyvinkää, Finland. English summary below.*
 
 > Tämä on epävirallinen yhteisöprojekti, eikä Sveitsin hiihtokeskus ole tehnyt tai hyväksynyt sitä.
@@ -62,6 +62,7 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 | `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
 | `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
 | `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
+| `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time` |
 | `binary_sensor.sveitsi_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
 | `sensor.sveitsi_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
 
@@ -77,6 +78,7 @@ resurssin lisäystä ei tarvita.
 Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**. Kortti näyttää:
 
 - onko rinne auki juuri nyt, ja milloin se sulkeutuu tai avautuu
+- lämpötilan ja sääkuvakkeen (aurinko, pilvi, lumisade, räntä…) otsikkopalkissa
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä
@@ -89,10 +91,11 @@ type: custom:sveitsi-rinteet-card
 title: Sveitsi
 show_counters: true   # hissit ja rinteet
 show_week: true       # viikon aukiolot
+show_weather: true    # lämpötila ja sää otsikossa
 ```
 
 Kortti löytää integraation entiteetit itse. Jos olet vaihtanut entiteettien id:t, voit antaa ne
-editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`).
+editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`, `weather`).
 
 Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
 Home Assistant -mobiilisovelluksessa tyhjennä välimuisti: **Asetukset → Mobiilisovellus (Companion app) →
@@ -155,6 +158,10 @@ Sveitsin hiihtokeskuksella ei ole avointa rajapintaa. Integraatio lukee:
    "24.12. Jouluaatto Suljettu" tai "26.-27.12. 10-18", tunnin välein. Vuokraamon ja parkkipaikan
    aukioloja ei lueta.
 
+4. **[Ilmatieteen laitoksen avoimen datan](https://www.ilmatieteenlaitos.fi/avoin-data)** sääennuste
+   rinteiden kohdalle (lämpötila ja sääsymboli), puolen tunnin välein. Tieto on lähimmän tasatunnin ennuste.
+   Lähde: Ilmatieteen laitos, lisenssi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 Päivän aukiolo valitaan tässä järjestyksessä: sivun *Tänään suljettu* → tiedotteen poikkeus →
 sivun *Tänään*-kellonajat → viikkoaukiolo. Attribuutti `source` kertoo, mistä tieto tuli
 (`sivu`, `poikkeus` tai `viikko`), ja `link` vie tiedotteeseen.
@@ -170,7 +177,8 @@ Install it from **Settings → Marketplace → Add from link** (`PilcQ/ha-sveits
 or as a HACS custom repository on older versions, then add the integration (no options).
 You get the number of open lifts and slopes (with totals), today's and tomorrow's opening hours
 (or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
-*open now* binary sensor. Data is scraped from the public website.
+*open now* binary sensor, plus the temperature and weather at the slopes from the Finnish Meteorological
+Institute's open data (CC BY 4.0). Slope data is scraped from the public website.
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
 
