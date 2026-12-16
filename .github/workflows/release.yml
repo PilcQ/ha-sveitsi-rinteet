@@ -1,12 +1,23 @@
 name: Release
 
+# Push a tag vX.Y.Z (must match manifest.json) or publish a release by hand in GitHub:
+# either way the release gets the downloadable files attached, so the Marketplace
+# installs from the zip and counts downloads.
+#   sveitsi_rinteet.zip       – the integration (hacs.json: zip_release + filename)
+#   sveitsi-rinteet-card.js   – the dashboard card (also bundled in the integration)
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
+
+# A release made in the GitHub UI with a new tag fires both events: run them one after the other.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -17,21 +28,26 @@ jobs:
         run: |
           version=$(jq -r .version custom_components/sveitsi_rinteet/manifest.json)
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "manifest.json version ${version} does not match tag ${GITHUB_REF_NAME}"
+            echo "::error::manifest.json version ${version} does not match tag ${GITHUB_REF_NAME}"
             exit 1
           fi
-      # Jos julkaisu tehtiin GitHubin käyttöliittymästä, se on jo olemassa: ei lisätä muutoslistaa toiseen kertaan.
-      - name: Check if release already exists
-        id: existing
+      - name: Build release files
+        run: |
+          cd custom_components/sveitsi_rinteet
+          zip -r "$GITHUB_WORKSPACE/sveitsi_rinteet.zip" . -x '*__pycache__*' '*.pyc'
+          cp frontend/sveitsi-rinteet-card.js "$GITHUB_WORKSPACE/sveitsi-rinteet-card.js"
+          cd "$GITHUB_WORKSPACE" && unzip -l sveitsi_rinteet.zip
+      # Jos julkaisu tehtiin GitHubin käyttöliittymästä, se on jo olemassa: liitetään
+      # vain tiedostot eikä lisätä muutoslistaa toiseen kertaan.
+      - name: Create release or attach files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          FILES=(sveitsi_rinteet.zip sveitsi-rinteet-card.js)
+          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${FILES[@]}" --clobber
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            PRE=""
+            case "${GITHUB_REF_NAME}" in *-*) PRE="--prerelease";; esac
+            gh release create "${GITHUB_REF_NAME}" "${FILES[@]}" --title "${GITHUB_REF_NAME}" --verify-tag --generate-notes $PRE
           fi
-      - if: steps.existing.outputs.exists != 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true

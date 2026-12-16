@@ -191,6 +191,8 @@ pytest
 
 Uusi versio: päivitä `version` tiedostoon `custom_components/sveitsi_rinteet/manifest.json`, ja
 luo samanniminen tagi (esim. `v0.1.1`). Release-workflow tekee GitHub-julkaisun automaattisesti.
+Julkaisuun liitetään aina `sveitsi_rinteet.zip` (Marketplace asentaa tästä ja laskee lataukset)
+ja kortti erillisenä `sveitsi-rinteet-card.js`-tiedostona. Sama tapahtuu, jos julkaisu tehdään käsin GitHubissa.
 
 ## Tue kehitystä / Support
 
