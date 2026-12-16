@@ -2,5 +2,7 @@
   "name": "Sveitsin rinteet (Hyvinkää)",
   "country": "FI",
   "homeassistant": "2024.12.0",
-  "render_readme": true
+  "render_readme": true,
+  "zip_release": true,
+  "filename": "sveitsi_rinteet.zip"
 }
