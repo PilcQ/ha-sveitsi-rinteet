@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.3.1";
+const CARD_VERSION = "0.3.2";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.

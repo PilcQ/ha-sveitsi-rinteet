@@ -170,6 +170,27 @@ Jos laskuria ei löydy, sen sensori näyttää *ei saatavilla*, ja muut toimivat
 Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeavasti, tee
 [issue](https://github.com/PilcQ/ha-sveitsi-rinteet/issues).
 
+## Vianetsintä
+
+| Ongelma | Mitä tehdä |
+|---|---|
+| "Sivulle sveitsinhiihtokeskus.fi ei saatu yhteyttä" | Tarkista, että [rinteet-sivu](https://sveitsinhiihtokeskus.fi/rinteet/) avautuu selaimessa, ja yritä uudelleen. |
+| Hissien tai rinteiden määrä on *ei saatavilla* | Laskuria ei ole sivulla. Näin voi käydä kauden ulkopuolella. |
+| Aukiolo on väärin | Katso attribuutit `source` ja `link`: ne kertovat, mistä tieto luettiin. |
+| Lämpötila puuttuu | Ilmatieteen laitoksen ennustetta ei saatu. Se haetaan uudelleen puolen tunnin välein. |
+| Kortti ei näy | Katso ohje kohdasta [Kojelautakortti](#kojelautakortti). |
+
+Ongelmailmoitukseen kannattaa liittää vianmääritystiedot: integraatiomerkinnän valikko (⋮) →
+**Lataa diagnostiikka**. Tiedostossa on vain hiihtokeskuksen sivuilta ja ennusteesta luettuja tietoja.
+Ilmoita ongelmasta [GitHubissa](https://github.com/PilcQ/ha-sveitsi-rinteet/issues).
+
+## Poistaminen
+
+1. Poista Sveitsin rinteet -kortit kojelaudoilta.
+2. **Asetukset → Laitteet ja palvelut → Sveitsin rinteet (Hyvinkää)**: valitse valikosta (⋮) **Poista**.
+3. Poista integraatio Marketplacesta. Jos asensit sen käsin, poista kansio `config/custom_components/sveitsi_rinteet`.
+4. Käynnistä Home Assistant uudelleen.
+
 ## English
 
 Unofficial integration for [Sveitsi ski centre](https://sveitsinhiihtokeskus.fi) in Hyvinkää, Finland.
@@ -195,6 +216,8 @@ Julkaisuun liitetään aina `sveitsi_rinteet.zip` (Marketplace asentaa tästä j
 ja kortti erillisenä `sveitsi-rinteet-card.js`-tiedostona. Sama tapahtuu, jos julkaisu tehdään käsin GitHubissa.
 
 ## Tue kehitystä / Support
+
+Viat ja toiveet / *Bugs and ideas:* [GitHub Issues](https://github.com/PilcQ/ha-sveitsi-rinteet/issues)
 
 Jos integraatiosta on iloa, voit tarjota kahvit / *If you find this useful, you can buy me a coffee:*
 

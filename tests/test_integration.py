@@ -1,5 +1,6 @@
 """Home Assistant -tason testit (vaativat pytest-homeassistant-custom-component)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.sveitsi_rinteet.const import DOMAIN
+from custom_components.sveitsi_rinteet.diagnostics import async_get_config_entry_diagnostics
 from custom_components.sveitsi_rinteet.parser import HOURS_URL, POSTS_URL, SLOPES_URL
 from custom_components.sveitsi_rinteet.weather_fmi import FMI_URL
 
@@ -224,3 +226,35 @@ async def test_temperature_failure_is_optional(hass: HomeAssistant, aioclient_mo
 
     assert hass.states.get("sensor.sveitsi_lampotila").state == "unavailable"
     assert hass.states.get("sensor.sveitsi_hissit").state == "2"
+
+
+async def test_diagnostics(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["counters"]["lifts"] == "2/5"
+    assert result["hours"]["2026-12-16"]["source"] == "viikko"
+    assert "2026-12-24" in result["exceptions"]
+    assert result["weather"]["temperature"] == -6.77
+    json.dumps(result)
+
+
+async def test_diagnostics_without_optional_sources(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    for url in (HOURS_URL, POSTS_URL, FMI_URL):
+        aioclient_mock.get(url, status=503)
+    result = await async_get_config_entry_diagnostics(hass, await _setup(hass))
+    assert result["weather"] is None and result["exceptions"] == []
+
+
+def test_translations_have_the_same_keys() -> None:
+    def keys(value, prefix=""):
+        if not isinstance(value, dict):
+            return {prefix}
+        return {k for name, item in value.items() for k in keys(item, f"{prefix}.{name}")}
+
+    folder = Path(__file__).parent.parent / "custom_components" / DOMAIN / "translations"
+    english, finnish = (keys(json.loads((folder / f"{x}.json").read_text(encoding="utf-8"))) for x in ("en", "fi"))
+    assert english == finnish
