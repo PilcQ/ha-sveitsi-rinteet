@@ -12,6 +12,9 @@ from homeassistant.util import dt as dt_util
 from . import SveitsiConfigEntry
 from .entity import SveitsiEntity, as_datetime
 
+# Koordinaattori hakee tiedot kaikille entiteeteille.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: SveitsiConfigEntry, async_add_entities: AddEntitiesCallback

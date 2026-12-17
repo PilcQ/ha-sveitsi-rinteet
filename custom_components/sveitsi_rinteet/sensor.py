@@ -18,6 +18,9 @@ from .entity import SveitsiEntity, as_datetime
 from .parser import Counter
 from .weather_fmi import ATTRIBUTION, ICONS, Weather
 
+# Koordinaattori hakee tiedot kaikille entiteeteille.
+PARALLEL_UPDATES = 0
+
 CLOSED = "Suljettu"
 WEEKDAY_NAMES = ["ma", "ti", "ke", "to", "pe", "la", "su"]
 
