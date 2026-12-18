@@ -130,6 +130,7 @@ async def test_optional_sources_fail(hass: HomeAssistant, aioclient_mock, freeze
     assert hass.states.get(_entity_id(hass, "sensor", "lifts")).state == "2"
     assert hass.states.get(_entity_id(hass, "sensor", "hours_today")).state == "16–20"
     assert hass.states.get(_entity_id(hass, "sensor", "hours_tomorrow")).state == "unknown"
+    assert hass.states.get("sensor.sveitsi_tiedote").state == "unavailable"
 
 
 async def test_missing_counter_unavailable(hass: HomeAssistant, aioclient_mock) -> None:
@@ -233,6 +234,17 @@ async def test_conditions(hass: HomeAssistant, aioclient_mock, freezer: FrozenDa
         assert float(state.state) == value, object_id
         assert state.attributes["unit_of_measurement"] == unit, object_id
     assert hass.states.get("sensor.sveitsi_luonnonlumi").attributes["station"] == "Hyvinkää Hyvinkäänkylä"
+
+
+async def test_news(hass: HomeAssistant, aioclient_mock) -> None:
+    """Uusimman tiedotteen otsikko ja linkki. Ilman tiedotteita sensori ei ole saatavilla."""
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    state = hass.states.get("sensor.sveitsi_tiedote")
+    assert state.state == "Joulunajan aukiolot"
+    assert state.attributes["link"].endswith("/joulunajan-aukiolot-2/")
+    assert state.attributes["published"].startswith("2026-12-10T12:33:53")
+    assert (await async_get_config_entry_diagnostics(hass, entry))["news"]["title"] == "Joulunajan aukiolot"
 
 
 async def test_old_weather_is_dropped(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:

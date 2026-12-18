@@ -49,6 +49,9 @@
       },
       "natural_snow": {
         "name": "Luonnonlunta Hyvinkäällä"
+      },
+      "news": {
+        "name": "Tiedote"
       }
     },
     "binary_sensor": {

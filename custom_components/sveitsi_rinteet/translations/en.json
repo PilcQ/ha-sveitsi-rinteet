@@ -49,6 +49,9 @@
       },
       "natural_snow": {
         "name": "Natural snow in Hyvinkää"
+      },
+      "news": {
+        "name": "News"
       }
     },
     "binary_sensor": {

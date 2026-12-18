@@ -28,6 +28,7 @@ OBJECT_IDS = {
     "gust": "tuulen_puuska",
     "precipitation_probability": "sateen_todennakoisyys",
     "natural_snow": "luonnonlumi",
+    "news": "tiedote",
 }
 
 

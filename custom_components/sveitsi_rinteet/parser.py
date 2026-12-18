@@ -9,6 +9,7 @@ import html
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
@@ -309,6 +310,34 @@ def parse_posts(posts: list[dict]) -> dict[date, Hours]:
     for published, _id, content, link in sorted(items):
         exceptions.update(parse_post(content, published, link))
     return exceptions
+
+
+@dataclass(frozen=True)
+class News:
+    """Hiihtokeskuksen tiedote: vain otsikko ja linkki."""
+
+    title: str
+    published: datetime
+    link: str
+
+
+def parse_latest_news(posts: list[dict]) -> News | None:
+    """Uusin tiedote. Sivusto kirjoittaa osan otsikoista pienellä alkukirjaimella."""
+    found = []
+    for post in posts:
+        try:
+            published = datetime.fromisoformat(post["date"])
+            title = _clean(re.sub(r"<[^>]*>", "", post["title"]["rendered"]))
+            link = post["link"]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if title and isinstance(link, str) and link.startswith(f"{BASE_URL}/"):
+            found.append((published, title, link))
+    if not found:
+        return None
+    published, title, link = max(found)
+    # WordPress antaa ajan Suomen aikana ilman aikavyöhykettä.
+    return News(title[0].upper() + title[1:], published.replace(tzinfo=ZoneInfo("Europe/Helsinki")), link)
 
 
 def hours_for(day: date, schedule: Schedule, header: Hours | None, header_date: date | None) -> Hours | None:
