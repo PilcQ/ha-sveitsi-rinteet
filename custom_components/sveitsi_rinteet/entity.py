@@ -23,6 +23,11 @@ OBJECT_IDS = {
     "hours_tomorrow": "aukiolo_huomenna",
     "open_now": "auki_nyt",
     "temperature": "lampotila",
+    "feels_like": "tuntuu_kuin",
+    "wind": "tuuli",
+    "gust": "tuulen_puuska",
+    "precipitation_probability": "sateen_todennakoisyys",
+    "natural_snow": "luonnonlumi",
 }
 
 

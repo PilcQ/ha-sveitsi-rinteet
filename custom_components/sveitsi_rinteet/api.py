@@ -18,7 +18,7 @@ from .parser import (
     parse_slopes_page,
     parse_weekly_hours,
 )
-from .weather_fmi import Weather, forecast_url, parse_forecast
+from .weather_fmi import Snow, Weather, forecast_url, parse_forecast, parse_snow, snow_url
 
 
 class SveitsiApiError(Exception):
@@ -64,7 +64,10 @@ class SveitsiClient:
             raise SveitsiApiError("Tiedotteiden vastaus ei ollut lista")
         return await self._hass.async_add_executor_job(parse_posts, posts)
 
-    async def weather(self) -> Weather | None:
-        now = dt_util.utcnow()
-        xml = await self._get(forecast_url(now))
-        return await self._hass.async_add_executor_job(parse_forecast, xml, now)
+    async def forecast(self) -> list[Weather]:
+        xml = await self._get(forecast_url(dt_util.utcnow()))
+        return await self._hass.async_add_executor_job(parse_forecast, xml)
+
+    async def snow(self) -> Snow | None:
+        xml = await self._get(snow_url(dt_util.utcnow()))
+        return await self._hass.async_add_executor_job(parse_snow, xml)

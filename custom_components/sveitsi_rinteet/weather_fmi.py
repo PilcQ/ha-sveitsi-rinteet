@@ -1,4 +1,7 @@
-"""Sää Ilmatieteen laitoksen avoimesta datasta (CC BY 4.0): lämpötila ja sääsymboli Sveitsin rinteille."""
+"""Sää Ilmatieteen laitoksen avoimesta datasta (CC BY 4.0).
+
+Tuntiennuste Sveitsin rinteille ja luonnonlumen syvyys lähimmältä sääasemalta.
+"""
 
 from __future__ import annotations
 
@@ -13,10 +16,17 @@ from homeassistant.util import dt as dt_util
 LATLON = "60.634,24.836"
 FMI_URL = "https://opendata.fmi.fi/wfs"
 STORED_QUERY = "fmi::forecast::edited::weather::scandinavia::point::simple"
+OBSERVATION_QUERY = "fmi::observations::weather::simple"
+# Lähin lumensyvyyttä mittaava asema, noin 5 km rinteiltä.
+STATION_ID = "101130"
+STATION_NAME = "Hyvinkää Hyvinkäänkylä"
+PARAMETERS = "Temperature,WeatherSymbol3,FeelsLike,WindSpeedMS,HourlyMaximumGust,PoP"
+FORECAST_HOURS = 24
 ATTRIBUTION = "Ilmatieteen laitos, avoin data (CC BY 4.0)"
 _NS = "{http://xml.fmi.fi/schema/wfs/2.0}"
 # Lähin ennusteaika saa olla korkeintaan tämän verran nykyhetkestä.
 MAX_AGE = timedelta(hours=3)
+MAX_SNOW_AGE = timedelta(hours=6)
 
 # WeatherSymbol3 → (Home Assistantin sääolosuhde, suomenkielinen kuvaus)
 SYMBOLS: dict[int, tuple[str, str]] = {
@@ -68,11 +78,17 @@ class FmiParseError(Exception):
     """FMI:n vastausta ei voitu lukea."""
 
 
-@dataclass
+@dataclass(frozen=True)
 class Weather:
+    """Yhden tunnin ennuste."""
+
     time: datetime
-    temperature: float | None
-    symbol: int | None
+    temperature: float
+    symbol: int | None = None
+    feels_like: float | None = None
+    wind: float | None = None
+    gust: float | None = None
+    precipitation_probability: float | None = None
 
     @property
     def condition(self) -> str | None:
@@ -87,6 +103,14 @@ class Weather:
         return ICONS.get(self.condition or "", "mdi:thermometer")
 
 
+@dataclass(frozen=True)
+class Snow:
+    """Luonnonlumen syvyys sääasemalla, ei rinteillä."""
+
+    time: datetime
+    depth: float
+
+
 def forecast_url(now: datetime) -> str:
     start = now.astimezone(dt_util.UTC).replace(minute=0, second=0, microsecond=0)
     params = {
@@ -95,10 +119,26 @@ def forecast_url(now: datetime) -> str:
         "request": "getFeature",
         "storedquery_id": STORED_QUERY,
         "latlon": LATLON,
-        "parameters": "Temperature,WeatherSymbol3",
+        "parameters": PARAMETERS,
         "timestep": "60",
         "starttime": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "endtime": (start + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "endtime": (start + timedelta(hours=FORECAST_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    return f"{FMI_URL}?{urlencode(params)}"
+
+
+def snow_url(now: datetime) -> str:
+    end = now.astimezone(dt_util.UTC).replace(minute=0, second=0, microsecond=0)
+    params = {
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "getFeature",
+        "storedquery_id": OBSERVATION_QUERY,
+        "fmisid": STATION_ID,
+        "parameters": "snow_aws",
+        "timestep": "60",
+        "starttime": (end - MAX_SNOW_AGE).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "endtime": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     return f"{FMI_URL}?{urlencode(params)}"
 
@@ -111,26 +151,54 @@ def _number(text: str | None) -> float | None:
     return None if value != value else value  # NaN = puuttuva arvo
 
 
-def parse_forecast(xml: str, now: datetime) -> Weather | None:
-    """Palauttaa nykyhetkeä lähimmän ennustetunnin."""
+def _rows(xml: str) -> dict[datetime, dict[str, float | None]]:
+    """Vastauksen arvot ajanhetkittäin."""
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as err:
         raise FmiParseError(str(err)) from err
+    if root.tag.endswith("ExceptionReport"):
+        raise FmiParseError("FMI palautti virheen")
     rows: dict[datetime, dict[str, float | None]] = {}
     for el in root.iter(f"{_NS}BsWfsElement"):
         when = dt_util.parse_datetime(el.findtext(f"{_NS}Time") or "")
         name = el.findtext(f"{_NS}ParameterName")
-        if when is None or not name:
+        if when is not None and name:
+            rows.setdefault(when, {})[name] = _number(el.findtext(f"{_NS}ParameterValue"))
+    return rows
+
+
+def parse_forecast(xml: str) -> list[Weather]:
+    """Tuntiennuste aikajärjestyksessä. Tunti ilman lämpötilaa jätetään pois."""
+    hours = []
+    for when, values in sorted(_rows(xml).items()):
+        if (temperature := values.get("Temperature")) is None:
             continue
-        rows.setdefault(when, {})[name] = _number(el.findtext(f"{_NS}ParameterValue"))
-    if not rows:
-        if root.tag.endswith("ExceptionReport"):
-            raise FmiParseError("FMI palautti virheen")
+        symbol = values.get("WeatherSymbol3")
+        hours.append(
+            Weather(
+                when,
+                temperature,
+                int(symbol) if symbol is not None else None,
+                values.get("FeelsLike"),
+                values.get("WindSpeedMS"),
+                values.get("HourlyMaximumGust"),
+                values.get("PoP"),
+            )
+        )
+    return hours
+
+
+def nearest(hours: list[Weather], now: datetime) -> Weather | None:
+    """Nykyhetkeä lähin ennustetunti, tai None jos tuoretta ei ole."""
+    found = min(hours, key=lambda hour: abs(hour.time - now), default=None)
+    return found if found and abs(found.time - now) <= MAX_AGE else None
+
+
+def parse_snow(xml: str) -> Snow | None:
+    """Uusin lumensyvyys. FMI merkitsee lumettoman maan arvolla -1."""
+    depths = [(when, v["snow_aws"]) for when, v in _rows(xml).items() if v.get("snow_aws") is not None]
+    if not depths:
         return None
-    when = min(rows, key=lambda t: abs(t - now))
-    if abs(when - now) > MAX_AGE:
-        return None
-    values = rows[when]
-    symbol = values.get("WeatherSymbol3")
-    return Weather(when, values.get("Temperature"), int(symbol) if symbol is not None else None)
+    when, depth = max(depths)
+    return Snow(when, max(0.0, depth))

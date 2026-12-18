@@ -28,6 +28,7 @@ async def async_get_config_entry_diagnostics(
                 "link": found.link,
             }
     weather = data.weather
+    snow = data.fresh_snow
     return {
         "last_update_success": coordinator.last_update_success,
         "last_error": repr(error) if error else None,
@@ -37,8 +38,14 @@ async def async_get_config_entry_diagnostics(
         "weather": {
             "temperature": weather.temperature,
             "symbol": weather.symbol,
+            "feels_like": weather.feels_like,
+            "wind": weather.wind,
+            "gust": weather.gust,
+            "precipitation_probability": weather.precipitation_probability,
             "forecast_time": weather.time.isoformat(),
+            "forecast_hours": len(data.forecast),
         }
         if weather
         else None,
+        "natural_snow": {"depth": snow.depth, "time": snow.time.isoformat()} if snow else None,
     }

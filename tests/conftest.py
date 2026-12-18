@@ -16,6 +16,7 @@ PARSERS = [
     "custom_components.sveitsi_rinteet.api.parse_weekly_hours",
     "custom_components.sveitsi_rinteet.api.parse_posts",
     "custom_components.sveitsi_rinteet.api.parse_forecast",
+    "custom_components.sveitsi_rinteet.api.parse_snow",
     "custom_components.sveitsi_rinteet.parser.BeautifulSoup",
 ]
 

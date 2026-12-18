@@ -213,6 +213,51 @@ async def test_temperature(hass: HomeAssistant, aioclient_mock, freezer: FrozenD
     assert state.attributes["description"] == "Pilvistä"
     assert state.attributes["icon"] == "mdi:weather-cloudy"
     assert "Ilmatieteen laitos" in state.attributes["attribution"]
+    assert [hour["precipitation_probability"] for hour in state.attributes["forecast"]] == [2.0, 12.4, 35.0, 20.0]
+
+
+async def test_conditions(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """Tuntuu kuin, tuuli, puuska, sade ja luonnonlumi."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    for object_id, value, unit in (
+        ("tuntuu_kuin", -10.6, "°C"),
+        ("tuuli", 2.8, "m/s"),
+        ("tuulen_puuska", 5.7, "m/s"),
+        ("sateen_todennakoisyys", 12.4, "%"),
+        ("luonnonlumi", 8.0, "cm"),
+    ):
+        state = hass.states.get(f"sensor.sveitsi_{object_id}")
+        assert float(state.state) == value, object_id
+        assert state.attributes["unit_of_measurement"] == unit, object_id
+    assert hass.states.get("sensor.sveitsi_luonnonlumi").attributes["station"] == "Hyvinkää Hyvinkäänkylä"
+
+
+async def test_old_weather_is_dropped(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """Jos FMI lakkaa vastaamasta, tiedot säilyvät hetken mutta eivät jää vanhoina näkyviin."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    for url in (HOURS_URL, POSTS_URL, FMI_URL):
+        aioclient_mock.get(url, status=503)
+
+    freezer.move_to("2026-12-15 13:10:00+02:00")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.sveitsi_tuntuu_kuin").state) == -10.1  # seuraava ennustetunti
+    assert hass.states.get("sensor.sveitsi_luonnonlumi").state == "8.0"
+
+    freezer.move_to("2026-12-15 18:00:00+02:00")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    for object_id in ("lampotila", "tuntuu_kuin", "tuuli", "luonnonlumi"):
+        assert hass.states.get(f"sensor.sveitsi_{object_id}").state == "unavailable", object_id
+    assert hass.states.get("sensor.sveitsi_hissit").state == "2"
 
 
 async def test_temperature_failure_is_optional(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
@@ -225,6 +270,7 @@ async def test_temperature_failure_is_optional(hass: HomeAssistant, aioclient_mo
     await _setup(hass)
 
     assert hass.states.get("sensor.sveitsi_lampotila").state == "unavailable"
+    assert hass.states.get("sensor.sveitsi_luonnonlumi").state == "unavailable"
     assert hass.states.get("sensor.sveitsi_hissit").state == "2"
 
 
@@ -238,6 +284,7 @@ async def test_diagnostics(hass: HomeAssistant, aioclient_mock, freezer: FrozenD
     assert result["hours"]["2026-12-16"]["source"] == "viikko"
     assert "2026-12-24" in result["exceptions"]
     assert result["weather"]["temperature"] == -6.77
+    assert result["weather"]["gust"] == 5.7 and result["natural_snow"]["depth"] == 8.0
     json.dumps(result)
 
 
@@ -246,7 +293,7 @@ async def test_diagnostics_without_optional_sources(hass: HomeAssistant, aioclie
     for url in (HOURS_URL, POSTS_URL, FMI_URL):
         aioclient_mock.get(url, status=503)
     result = await async_get_config_entry_diagnostics(hass, await _setup(hass))
-    assert result["weather"] is None and result["exceptions"] == []
+    assert result["weather"] is None and result["natural_snow"] is None and result["exceptions"] == []
 
 
 def test_translations_have_the_same_keys() -> None:

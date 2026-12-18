@@ -16,7 +16,8 @@
 
 Näyttää Hyvinkään [Sveitsin hiihtokeskuksen](https://sveitsinhiihtokeskus.fi/rinteet/) rinnetilanteen
 Home Assistantissa: avoimet hissit (x/5) ja rinteet (x/10), tämän ja huomisen päivän aukioloajat,
-tiedon, onko rinne juuri nyt auki, sekä rinteiden lämpötilan ja sään Ilmatieteen laitokselta.
+tiedon, onko rinne juuri nyt auki, sekä rinteiden sään Ilmatieteen laitokselta: lämpötila, tuntuu kuin,
+tuuli, sateen todennäköisyys ja Hyvinkään luonnonlumi.
 *Shows the open lifts, open slopes and opening hours of Sveitsi ski centre in Hyvinkää, Finland. English summary below.*
 
 > Tämä on epävirallinen yhteisöprojekti, eikä Sveitsin hiihtokeskus ole tehnyt tai hyväksynyt sitä.
@@ -74,7 +75,12 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 | `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
 | `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
 | `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
-| `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time` |
+| `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time`, `forecast` (seuraavat 24 tuntia, ei tallennu historiaan) |
+| `sensor.sveitsi_tuntuu_kuin` | kuluvan tunnin "tuntuu kuin" -lämpötila (°C) | |
+| `sensor.sveitsi_tuuli` | tuulen nopeus (m/s) | |
+| `sensor.sveitsi_tuulen_puuska` | tunnin kovin puuska (m/s) | |
+| `sensor.sveitsi_sateen_todennakoisyys` | kuluvan tunnin sateen todennäköisyys (%) | |
+| `sensor.sveitsi_luonnonlumi` | luonnonlumen syvyys (cm) Hyvinkäänkylän sääasemalla. **Ei kerro rinteiden lumesta**, joilla on usein myös tykkilunta. | `station`, `observation_time` |
 | `binary_sensor.sveitsi_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
 | `sensor.sveitsi_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
 
@@ -94,6 +100,8 @@ Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**.
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä
+- tuntuu kuin, tuuli ja puuska, sade ja luonnonlumi. Ennen avaamista näkyy avaamishetken sää (*Sää klo 16*),
+  muulloin kuluvan tunnin. Sade on suurin todennäköisyys jäljellä olevana aukioloaikana.
 
 Kortin rivejä klikkaamalla aukeaa entiteetin tiedot. Kortti seuraa Home Assistantin teemaa
 (vaalea ja tumma) ja kieltä (suomi, muilla kielillä englanti).
@@ -104,10 +112,12 @@ title: Sveitsi
 show_counters: true   # hissit ja rinteet
 show_week: true       # viikon aukiolot
 show_weather: true    # lämpötila ja sää otsikossa
+show_conditions: true # tuntuu kuin, tuuli, sade ja luonnonlumi
 ```
 
 Kortti löytää integraation entiteetit itse. Jos olet vaihtanut entiteettien id:t, voit antaa ne
-editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`, `weather`).
+editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`, `slopes`, `today`, `tomorrow`, `weather`,
+`feels_like`, `wind`, `precipitation`, `snow`).
 
 Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
 Home Assistant -mobiilisovelluksessa tyhjennä välimuisti: **Asetukset → Mobiilisovellus (Companion app) →
@@ -171,7 +181,8 @@ Sveitsin hiihtokeskuksella ei ole avointa rajapintaa. Integraatio lukee:
    aukioloja ei lueta.
 
 4. **[Ilmatieteen laitoksen avoimen datan](https://www.ilmatieteenlaitos.fi/avoin-data)** sääennuste
-   rinteiden kohdalle (lämpötila ja sääsymboli), puolen tunnin välein. Tieto on lähimmän tasatunnin ennuste.
+   rinteiden kohdalle (lämpötila, sääsymboli, tuntuu kuin, tuuli, puuska ja sateen todennäköisyys), puolen tunnin välein.
+   Tieto on lähimmän tasatunnin ennuste. Luonnonlumi on **mittaus** Hyvinkäänkylän sääasemalta, noin 5 km rinteiltä.
    Lähde: Ilmatieteen laitos, lisenssi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Päivän aukiolo valitaan tässä järjestyksessä: sivun *Tänään suljettu* → tiedotteen poikkeus →
@@ -189,7 +200,7 @@ Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeav
 | "Sivulle sveitsinhiihtokeskus.fi ei saatu yhteyttä" | Tarkista, että [rinteet-sivu](https://sveitsinhiihtokeskus.fi/rinteet/) avautuu selaimessa, ja yritä uudelleen. |
 | Hissien tai rinteiden määrä on *ei saatavilla* | Laskuria ei ole sivulla. Näin voi käydä kauden ulkopuolella. |
 | Aukiolo on väärin | Katso attribuutit `source` ja `link`: ne kertovat, mistä tieto luettiin. |
-| Lämpötila puuttuu | Ilmatieteen laitoksen ennustetta ei saatu. Se haetaan uudelleen puolen tunnin välein. |
+| Lämpötila, tuuli tai lumi puuttuu | Ilmatieteen laitokselta ei saatu tuoretta tietoa. Se haetaan uudelleen puolen tunnin välein. |
 | Kortti ei näy | Katso ohje kohdasta [Kojelautakortti](#kojelautakortti). |
 
 Ongelmailmoitukseen kannattaa liittää vianmääritystiedot: integraatiomerkinnän valikko (⋮) →
@@ -210,8 +221,9 @@ Install it from **Settings → Marketplace → Add from link** (`PilcQ/ha-sveits
 or as a HACS custom repository on older versions, then add the integration (no options).
 You get the number of open lifts and slopes (with totals), today's and tomorrow's opening hours
 (or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
-*open now* binary sensor, plus the temperature and weather at the slopes from the Finnish Meteorological
-Institute's open data (CC BY 4.0). Slope data is scraped from the public website.
+*open now* binary sensor, plus the weather at the slopes from the Finnish Meteorological Institute's open data
+(CC BY 4.0): temperature, feels like, wind, gusts and chance of precipitation. Natural snow depth is measured at a
+weather station about 5 km away and does not describe the slopes. Slope data is scraped from the public website.
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
 

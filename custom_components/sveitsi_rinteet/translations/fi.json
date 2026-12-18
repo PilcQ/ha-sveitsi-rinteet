@@ -34,6 +34,21 @@
       },
       "hours_tomorrow": {
         "name": "Aukiolo huomenna"
+      },
+      "feels_like": {
+        "name": "Tuntuu kuin"
+      },
+      "wind": {
+        "name": "Tuuli"
+      },
+      "gust": {
+        "name": "Tuulen puuska"
+      },
+      "precipitation_probability": {
+        "name": "Sateen todennäköisyys"
+      },
+      "natural_snow": {
+        "name": "Luonnonlunta Hyvinkäällä"
       }
     },
     "binary_sensor": {

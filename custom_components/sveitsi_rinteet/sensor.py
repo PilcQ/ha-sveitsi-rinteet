@@ -5,8 +5,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import UnitOfTemperature
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import PERCENTAGE, UnitOfLength, UnitOfSpeed, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.sun import is_up
@@ -16,13 +21,44 @@ from . import SveitsiConfigEntry
 from .coordinator import SveitsiCoordinator
 from .entity import SveitsiEntity, as_datetime
 from .parser import Counter
-from .weather_fmi import ATTRIBUTION, ICONS, Weather
+from .weather_fmi import ATTRIBUTION, ICONS, STATION_NAME, Weather
 
 # Koordinaattori hakee tiedot kaikille entiteeteille.
 PARALLEL_UPDATES = 0
 
 CLOSED = "Suljettu"
 WEEKDAY_NAMES = ["ma", "ti", "ke", "to", "pe", "la", "su"]
+
+# Avain on samalla Weather-luokan kenttä.
+FORECAST_SENSORS = (
+    SensorEntityDescription(
+        key="feels_like",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=0,
+    ),
+    SensorEntityDescription(
+        key="wind",
+        device_class=SensorDeviceClass.WIND_SPEED,
+        native_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
+        suggested_display_precision=0,
+    ),
+    SensorEntityDescription(
+        key="gust",
+        icon="mdi:weather-windy",
+        device_class=SensorDeviceClass.WIND_SPEED,
+        native_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
+        suggested_display_precision=0,
+    ),
+    SensorEntityDescription(
+        key="precipitation_probability",
+        icon="mdi:umbrella-outline",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+    ),
+)
 
 
 async def async_setup_entry(
@@ -37,6 +73,8 @@ async def async_setup_entry(
             HoursSensor(coordinator, "hours_today", 0),
             HoursSensor(coordinator, "hours_tomorrow", 1),
             TemperatureSensor(coordinator, "temperature"),
+            *(ForecastSensor(coordinator, description) for description in FORECAST_SENSORS),
+            NaturalSnowSensor(coordinator, "natural_snow"),
         ]
     )
 
@@ -129,6 +167,8 @@ class TemperatureSensor(SveitsiEntity, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_suggested_display_precision = 0
     _attr_attribution = ATTRIBUTION
+    # Kortti lukee tuntiennusteen tästä. Historiaan sitä ei tarvitse tallentaa.
+    _unrecorded_attributes = frozenset({"forecast"})
 
     def _weather(self) -> Weather | None:
         data = self.coordinator.data
@@ -145,12 +185,12 @@ class TemperatureSensor(SveitsiEntity, SensorEntity):
     @property
     def available(self) -> bool:
         weather = self._weather()
-        return super().available and weather is not None and weather.temperature is not None
+        return super().available and weather is not None
 
     @property
     def native_value(self) -> float | None:
         weather = self._weather()
-        return round(weather.temperature, 1) if weather and weather.temperature is not None else None
+        return round(weather.temperature, 1) if weather else None
 
     @property
     def icon(self) -> str:
@@ -167,4 +207,61 @@ class TemperatureSensor(SveitsiEntity, SensorEntity):
             "description": weather.description,
             "symbol": weather.symbol,
             "forecast_time": weather.time.isoformat(),
+            "forecast": [
+                {
+                    "time": hour.time.isoformat(),
+                    "temperature": hour.temperature,
+                    "feels_like": hour.feels_like,
+                    "wind": hour.wind,
+                    "gust": hour.gust,
+                    "precipitation_probability": hour.precipitation_probability,
+                }
+                for hour in self.coordinator.data.forecast
+            ],
         }
+
+
+class ForecastSensor(SveitsiEntity, SensorEntity):
+    """Kuluvan tunnin ennuste rinteiden kohdalle: tuntuu kuin, tuuli, puuska tai sateen todennäköisyys."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_attribution = ATTRIBUTION
+
+    def __init__(self, coordinator: SveitsiCoordinator, description: SensorEntityDescription) -> None:
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | None:
+        weather = self.coordinator.data.weather
+        value = getattr(weather, self.entity_description.key) if weather else None
+        return round(value, 1) if value is not None else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+class NaturalSnowSensor(SveitsiEntity, SensorEntity):
+    """Luonnonlumen syvyys lähimmällä sääasemalla. Ei kerro rinteiden lumesta."""
+
+    _attr_icon = "mdi:snowflake"
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfLength.CENTIMETERS
+    _attr_suggested_display_precision = 0
+    _attr_attribution = ATTRIBUTION
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data.fresh_snow is not None
+
+    @property
+    def native_value(self) -> float | None:
+        snow = self.coordinator.data.fresh_snow
+        return snow.depth if snow else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snow = self.coordinator.data.fresh_snow
+        return {"station": STATION_NAME, "observation_time": snow.time.isoformat()} if snow else {}

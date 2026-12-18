@@ -133,15 +133,39 @@ def test_hours_for_precedence() -> None:
 def test_fmi_forecast_nearest_hour():
     from datetime import datetime, timezone
 
-    from custom_components.sveitsi_rinteet.weather_fmi import forecast_url, parse_forecast
+    from custom_components.sveitsi_rinteet.weather_fmi import forecast_url, nearest, parse_forecast
 
-    xml = (FIXTURES / "fmi.xml").read_text(encoding="utf-8")
+    hours = parse_forecast((FIXTURES / "fmi.xml").read_text(encoding="utf-8"))
+    assert [hour.time.hour for hour in hours] == [9, 10, 11, 12]  # pelkkä lumihavainto klo 8 ei ole ennuste
     now = datetime(2026, 12, 15, 10, 20, tzinfo=timezone.utc)
-    weather = parse_forecast(xml, now)
+    weather = nearest(hours, now)
     assert weather.time == datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc)
     assert weather.temperature == -6.77
     assert weather.symbol == 3 and weather.condition == "cloudy" and weather.description == "Pilvistä"
+    assert (weather.feels_like, weather.wind, weather.gust, weather.precipitation_probability) == (-10.6, 2.8, 5.7, 12.4)
     # Liian kaukana nykyhetkestä: ei vanhentunutta säätä.
-    assert parse_forecast(xml, datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)) is None
+    assert nearest(hours, datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)) is None
+    assert nearest([], now) is None
     url = forecast_url(now)
     assert "starttime=2026-12-15T10%3A00%3A00Z" in url and "latlon=60.634%2C24.836" in url
+    assert "endtime=2026-12-16T10%3A00%3A00Z" in url
+
+
+def test_fmi_snow():
+    from datetime import datetime, timezone
+
+    import pytest
+
+    from custom_components.sveitsi_rinteet.weather_fmi import FmiParseError, parse_snow, snow_url
+
+    xml = (FIXTURES / "fmi.xml").read_text(encoding="utf-8")
+    snow = parse_snow(xml)  # klo 10 arvo puuttuu vielä
+    assert snow.depth == 8.0 and snow.time == datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+    assert parse_snow(xml.replace(">8.0<", ">-1.0<")).depth == 0  # lumeton maa
+    assert parse_snow(xml.replace("snow_aws", "muu")) is None
+    with pytest.raises(FmiParseError):
+        parse_snow("<ExceptionReport/>")
+    with pytest.raises(FmiParseError):
+        parse_snow("ei xml:ää")
+    url = snow_url(datetime(2026, 12, 15, 10, 20, tzinfo=timezone.utc))
+    assert "fmisid=101130" in url and "starttime=2026-12-15T04%3A00%3A00Z" in url
