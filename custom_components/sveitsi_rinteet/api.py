@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import aiohttp
 
 from homeassistant.core import HomeAssistant
@@ -13,7 +15,10 @@ from .parser import (
     HOURS_URL,
     POSTS_URL,
     SLOPES_URL,
+    Hours,
+    News,
     SlopeStatus,
+    parse_latest_news,
     parse_posts,
     parse_slopes_page,
     parse_weekly_hours,
@@ -23,6 +28,10 @@ from .weather_fmi import Snow, Weather, forecast_url, parse_forecast, parse_snow
 
 class SveitsiApiError(Exception):
     """Haku epäonnistui."""
+
+
+def _parse_news_and_exceptions(posts: list[dict]) -> tuple[dict[date, Hours], News | None]:
+    return parse_posts(posts), parse_latest_news(posts)
 
 
 class SveitsiClient:
@@ -58,11 +67,12 @@ class SveitsiClient:
         page = await self._get(HOURS_URL)
         return await self._hass.async_add_executor_job(parse_weekly_hours, page)
 
-    async def exceptions(self):
+    async def posts(self) -> tuple[dict[date, Hours], News | None]:
+        """Tiedotteista luetut poikkeusaukiolot ja uusin tiedote."""
         posts = await self._get(POSTS_URL, json=True)
         if not isinstance(posts, list):
             raise SveitsiApiError("Tiedotteiden vastaus ei ollut lista")
-        return await self._hass.async_add_executor_job(parse_posts, posts)
+        return await self._hass.async_add_executor_job(_parse_news_and_exceptions, posts)
 
     async def forecast(self) -> list[Weather]:
         xml = await self._get(forecast_url(dt_util.utcnow()))

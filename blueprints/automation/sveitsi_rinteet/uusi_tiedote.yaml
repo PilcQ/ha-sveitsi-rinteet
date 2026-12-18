@@ -1,0 +1,76 @@
+blueprint:
+  name: Sveitsin rinteet – ilmoitus uudesta tiedotteesta
+  description: >-
+    Lähettää puhelimeen ilmoituksen, kun Hyvinkään Sveitsin hiihtokeskus julkaisee
+    uuden tiedotteen, esimerkiksi "Isomäki ja alppimaa auki 16.12.".
+    Ilmoituksen napautus avaa koko tiedotteen. Tiedotteet haetaan tunnin välein.
+
+
+    Sends a phone notification when Sveitsi ski centre in Hyvinkää, Finland,
+    publishes a news post. Tap it to open the post (in Finnish).
+  domain: automation
+  author: PilcQ
+  source_url: https://github.com/PilcQ/ha-sveitsi-rinteet/blob/main/blueprints/automation/sveitsi_rinteet/uusi_tiedote.yaml
+  homeassistant:
+    min_version: "2024.12.0"
+  input:
+    news_sensor:
+      name: Tiedotesensori / News sensor
+      description: Sveitsin rinteet -integraation sensori "Tiedote".
+      default: sensor.sveitsi_tiedote
+      selector:
+        entity:
+          filter:
+            - integration: sveitsi_rinteet
+              domain: sensor
+    notify_device:
+      name: Puhelin / Phone
+      description: Laite, jossa on Home Assistant -sovellus.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    words:
+      name: Vain nämä sanat (valinnainen) / Only these words (optional)
+      description: >-
+        Pilkuilla erotetut sanat. Ilmoitus tulee vain, jos otsikossa on jokin niistä,
+        esim. "auki, aukiolo, suljettu, rinne". Tyhjä = kaikki tiedotteet.
+      default: ""
+      selector:
+        text: {}
+
+mode: queued
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input news_sensor
+    attribute: published
+
+variables:
+  news_sensor: !input news_sensor
+  words: !input words
+
+conditions:
+  # Vain aidosti uudempi tiedote: ei käynnistyksen jälkeen eikä silloin, kun uusin tiedote poistetaan sivulta.
+  - condition: template
+    value_template: >-
+      {% set old = trigger.from_state.attributes.get('published') if trigger.from_state else none %}
+      {% set new = trigger.to_state.attributes.get('published') if trigger.to_state else none %}
+      {{ old is not none and new is not none and as_datetime(new) > as_datetime(old) }}
+  - condition: template
+    value_template: >-
+      {% set title = states(news_sensor) | lower %}
+      {% set wanted = (words | string | lower).split(',') | map('trim') | select | list %}
+      {{ not wanted or wanted | select('in', title) | list | count > 0 }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: Sveitsin hiihtokeskus
+    message: "{{ states(news_sensor) }}"
+    data:
+      url: "{{ state_attr(news_sensor, 'link') }}"
+      clickAction: "{{ state_attr(news_sensor, 'link') }}"
+      tag: sveitsi-tiedote

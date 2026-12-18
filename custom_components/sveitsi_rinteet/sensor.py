@@ -11,7 +11,13 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfLength, UnitOfSpeed, UnitOfTemperature
+from homeassistant.const import (
+    MAX_LENGTH_STATE_STATE,
+    PERCENTAGE,
+    UnitOfLength,
+    UnitOfSpeed,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.sun import is_up
@@ -75,6 +81,7 @@ async def async_setup_entry(
             TemperatureSensor(coordinator, "temperature"),
             *(ForecastSensor(coordinator, description) for description in FORECAST_SENSORS),
             NaturalSnowSensor(coordinator, "natural_snow"),
+            NewsSensor(coordinator, "news"),
         ]
     )
 
@@ -265,3 +272,23 @@ class NaturalSnowSensor(SveitsiEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         snow = self.coordinator.data.fresh_snow
         return {"station": STATION_NAME, "observation_time": snow.time.isoformat()} if snow else {}
+
+
+class NewsSensor(SveitsiEntity, SensorEntity):
+    """Hiihtokeskuksen uusimman tiedotteen otsikko."""
+
+    _attr_icon = "mdi:bullhorn-outline"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data.news is not None
+
+    @property
+    def native_value(self) -> str | None:
+        news = self.coordinator.data.news
+        return news.title[:MAX_LENGTH_STATE_STATE] if news else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        news = self.coordinator.data.news
+        return {"published": news.published.isoformat(), "link": news.link} if news else {}

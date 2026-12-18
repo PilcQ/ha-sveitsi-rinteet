@@ -81,6 +81,7 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 | `sensor.sveitsi_tuulen_puuska` | tunnin kovin puuska (m/s) | |
 | `sensor.sveitsi_sateen_todennakoisyys` | kuluvan tunnin sateen todennäköisyys (%) | |
 | `sensor.sveitsi_luonnonlumi` | luonnonlumen syvyys (cm) Hyvinkäänkylän sääasemalla. **Ei kerro rinteiden lumesta**, joilla on usein myös tykkilunta. | `station`, `observation_time` |
+| `sensor.sveitsi_tiedote` | hiihtokeskuksen uusimman tiedotteen otsikko, esim. `Isomäki ja alppimaa auki 16.12.` | `published`, `link` |
 | `binary_sensor.sveitsi_auki_nyt` | `on`, kun rinne on auki juuri nyt | `hours_today` |
 | `sensor.sveitsi_meininki` | sivun "Meininki"-mittari (oletuksena pois päältä) | `total`, `text` |
 
@@ -123,6 +124,18 @@ editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`
 Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
 Home Assistant -mobiilisovelluksessa tyhjennä välimuisti: **Asetukset → Mobiilisovellus (Companion app) →
 Vianetsintä (Debugging) → Reset frontend cache**, ja avaa sovellus uudelleen.
+
+## Ilmoitus uudesta tiedotteesta
+
+Blueprint lähettää puhelimeen ilmoituksen, kun hiihtokeskus julkaisee uuden tiedotteen. Napautus avaa koko tiedotteen.
+
+[![Tuo blueprint Home Assistantiin](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-sveitsi-rinteet%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsveitsi_rinteet%2Fuusi_tiedote.yaml)
+
+Tuo blueprint, valitse **Luo automaatio**, valitse puhelin ja tallenna. Kohtaan *Vain nämä sanat* voi kirjoittaa esimerkiksi
+`auki, aukiolo, suljettu, rinne`, jos et halua ilmoituksia muista aiheista. Voit kokeilla ilmoitusta automaation
+valikosta (⋮) kohdasta **Suorita toiminnot**. Jos Home Assistant on sammuksissa, kun tiedote julkaistaan, siitä ei tule ilmoitusta.
+
+Blueprint: [`uusi_tiedote.yaml`](blueprints/automation/sveitsi_rinteet/uusi_tiedote.yaml)
 
 ## Muut korttiesimerkit
 
@@ -178,7 +191,7 @@ Sveitsin hiihtokeskuksella ei ole avointa rajapintaa. Integraatio lukee:
    sekä yläkulman *Tänään*-aukiolon, 15 minuutin välein.
 2. **[Viikkoaukiolot](https://sveitsinhiihtokeskus.fi/ota-yhteytta/#aukiolot)** (Ma–Su), tunnin välein.
 3. **[Tiedotteiden](https://sveitsinhiihtokeskus.fi/ajankohtaista/)** poikkeusaukiolot, kuten
-   "24.12. Jouluaatto Suljettu" tai "26.-27.12. 10-18", tunnin välein. Vuokraamon ja parkkipaikan
+   "24.12. Jouluaatto Suljettu" tai "26.-27.12. 10-18", sekä uusimman tiedotteen otsikko, tunnin välein. Vuokraamon ja parkkipaikan
    aukioloja ei lueta.
 
 4. **[Ilmatieteen laitoksen avoimen datan](https://www.ilmatieteenlaitos.fi/avoin-data)** sääennuste
@@ -227,6 +240,7 @@ You get the number of open lifts and slopes (with totals), today's and tomorrow'
 weather station about 5 km away and does not describe the slopes. Slope data is scraped from the public website.
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
+The latest news headline is a sensor too, with a [blueprint](#ilmoitus-uudesta-tiedotteesta) that notifies your phone.
 
 The same view is also available as a free phone web app without Home Assistant: open
 [pilcq.github.io/sveitsi-rinteet-app/](https://pilcq.github.io/sveitsi-rinteet-app/) and add it to your home screen

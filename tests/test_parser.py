@@ -169,3 +169,20 @@ def test_fmi_snow():
         parse_snow("ei xml:ää")
     url = snow_url(datetime(2026, 12, 15, 10, 20, tzinfo=timezone.utc))
     assert "fmisid=101130" in url and "starttime=2026-12-15T04%3A00%3A00Z" in url
+
+
+def test_latest_news():
+    import json
+
+    from custom_components.sveitsi_rinteet.parser import parse_latest_news
+
+    posts = json.loads((FIXTURES / "posts.json").read_text(encoding="utf-8"))
+    news = parse_latest_news(posts)
+    assert news.title == "Joulunajan aukiolot"
+    assert news.published.isoformat() == "2026-12-10T12:33:53+02:00"
+    assert news.link == "https://sveitsinhiihtokeskus.fi/ajankohtaista/joulunajan-aukiolot-2/"
+    assert parse_latest_news(posts[::-1]) == news
+    post = {"date": "2026-12-17T08:00:00", "link": "https://sveitsinhiihtokeskus.fi/x/",
+            "title": {"rendered": "lumi &amp; aurinko &#8211; <b>auki</b>"}}
+    assert parse_latest_news([post, *posts]).title == "Lumi & aurinko – auki"
+    assert parse_latest_news([{**post, "link": "javascript:alert(1)"}, {"title": None}]) is None

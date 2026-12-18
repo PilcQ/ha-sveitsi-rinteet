@@ -29,6 +29,7 @@ async def async_get_config_entry_diagnostics(
             }
     weather = data.weather
     snow = data.fresh_snow
+    news = data.news
     return {
         "last_update_success": coordinator.last_update_success,
         "last_error": repr(error) if error else None,
@@ -48,4 +49,5 @@ async def async_get_config_entry_diagnostics(
         if weather
         else None,
         "natural_snow": {"depth": snow.depth, "time": snow.time.isoformat()} if snow else None,
+        "news": {"title": news.title, "published": news.published.isoformat(), "link": news.link} if news else None,
     }

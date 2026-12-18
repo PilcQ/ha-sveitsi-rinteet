@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import SveitsiApiError, SveitsiClient
 from .const import DOMAIN, SCHEDULE_INTERVAL, UPDATE_INTERVAL, WEATHER_INTERVAL
-from .parser import Hours, Schedule, SlopeStatus, SveitsiParseError, hours_for
+from .parser import Hours, News, Schedule, SlopeStatus, SveitsiParseError, hours_for
 from .weather_fmi import MAX_SNOW_AGE, FmiParseError, Snow, Weather, nearest
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ class SveitsiData:
     schedule: Schedule = field(default_factory=Schedule)
     forecast: list[Weather] = field(default_factory=list)
     snow: Snow | None = None
+    news: News | None = None
 
     @property
     def weather(self) -> Weather | None:
@@ -51,6 +52,7 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         self._schedule_fetched: datetime | None = None
         self._forecast: list[Weather] = []
         self._snow: Snow | None = None
+        self._news: News | None = None
         self._weather_fetched: datetime | None = None
 
     async def _refresh_schedule(self) -> None:
@@ -64,10 +66,10 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             _LOGGER.warning("Viikkoaukioloja ei saatu: %s", err)
         try:
             today = dt_util.now().date()
-            exceptions = await self.client.exceptions()
+            exceptions, self._news = await self.client.posts()
             self._schedule.exceptions = {d: h for d, h in exceptions.items() if d >= today}
         except (SveitsiApiError, SveitsiParseError) as err:
-            _LOGGER.warning("Poikkeusaukioloja ei saatu: %s", err)
+            _LOGGER.warning("Tiedotteita ei saatu: %s", err)
         self._schedule_fetched = now
 
     async def _refresh_weather(self) -> None:
@@ -92,4 +94,4 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             raise UpdateFailed(str(err)) from err
         await self._refresh_schedule()
         await self._refresh_weather()
-        return SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow)
+        return SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow, self._news)
