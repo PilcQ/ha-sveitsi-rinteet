@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SveitsiApiError, SveitsiClient
 from .const import DOMAIN, NAME
@@ -21,7 +20,7 @@ class SveitsiConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                await SveitsiClient(async_get_clientsession(self.hass)).slope_status()
+                await SveitsiClient(self.hass).slope_status()
             except SveitsiApiError:
                 errors["base"] = "cannot_connect"
             except SveitsiParseError:
