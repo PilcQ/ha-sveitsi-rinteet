@@ -21,6 +21,18 @@ tiedon, onko rinne juuri nyt auki, sekä rinteiden lämpötilan ja sään Ilmati
 
 > Tämä on epävirallinen yhteisöprojekti, eikä Sveitsin hiihtokeskus ole tehnyt tai hyväksynyt sitä.
 
+> [!TIP]
+> **Sama näkymä puhelimeen ilman Home Assistantia:** [pilcq.github.io/sveitsi-rinteet-app/](https://pilcq.github.io/sveitsi-rinteet-app/)
+>
+> Ilmainen, ei vaadi sovelluskauppaa eikä kirjautumista. Näin saat sen aloitusnäytölle:
+>
+> - **iPhone ja iPad:** avaa osoite Safarissa, valitse **Jaa** (neliö ja nuoli ylös; uudemmissa
+>   iOS-versioissa valikon **⋯** takana) → **Lisää Koti-valikkoon** → **Lisää**.
+> - **Android:** avaa osoite Chromessa ja valitse **Asenna**, jos sivu ehdottaa sitä. Muuten valikko **⋮** →
+>   **Lisää aloitusnäytölle** → **Asenna**.
+>
+> Lisätietoja: [sveitsi-rinteet-app](https://github.com/PilcQ/sveitsi-rinteet-app)
+
 ## Asennus
 
 ### Marketplace (suositeltu, Home Assistant 2026.11 tai uudempi)
@@ -202,6 +214,10 @@ You get the number of open lifts and slopes (with totals), today's and tomorrow'
 Institute's open data (CC BY 4.0). Slope data is scraped from the public website.
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
+
+The same view is also available as a free phone web app without Home Assistant: open
+[pilcq.github.io/sveitsi-rinteet-app/](https://pilcq.github.io/sveitsi-rinteet-app/) and add it to your home screen
+(iPhone: Safari → **Share** → **Add to Home Screen**; Android: Chrome → **⋮** → **Add to Home screen** → **Install**).
 
 ## Kehitys
 
