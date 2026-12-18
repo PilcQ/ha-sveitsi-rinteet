@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.3.3";
+const CARD_VERSION = "0.4.0";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -15,6 +15,10 @@ const ENTITIES = {
   today: { id: "sensor.sveitsi_aukiolo_tanaan", key: "hours_today" },
   tomorrow: { id: "sensor.sveitsi_aukiolo_huomenna", key: "hours_tomorrow" },
   weather: { id: "sensor.sveitsi_lampotila", key: "temperature" },
+  feels_like: { id: "sensor.sveitsi_tuntuu_kuin", key: "feels_like" },
+  wind: { id: "sensor.sveitsi_tuuli", key: "wind" },
+  precipitation: { id: "sensor.sveitsi_sateen_todennakoisyys", key: "precipitation_probability" },
+  snow: { id: "sensor.sveitsi_luonnonlumi", key: "natural_snow" },
 };
 
 // Home Assistantin sääolosuhde → kuvake.
@@ -66,6 +70,14 @@ const TEXTS = {
     h: "h",
     d: "pv",
     weather_src: "Sää: Ilmatieteen laitos",
+    weather_at: "Sää klo {t}",
+    feels_like: "Tuntuu kuin",
+    wind: "Tuuli",
+    wind_gust: "Tuuli (puuska)",
+    precipitation: "Sade",
+    precipitation_info: "Sateen suurin todennäköisyys aukioloaikana",
+    snow: "Luonnonlunta",
+    snow_info: "Luonnonlumi sääasemalla {s}, ei rinteiden lumi",
     picker_name: "Sveitsin rinteet",
     picker_desc: "Hyvinkään Sveitsin hissit, rinteet ja aukiolot yhdellä kortilla.",
   },
@@ -101,6 +113,14 @@ const TEXTS = {
     h: "h",
     d: "d",
     weather_src: "Weather: FMI",
+    weather_at: "Weather at {t}",
+    feels_like: "Feels like",
+    wind: "Wind",
+    wind_gust: "Wind (gust)",
+    precipitation: "Rain/snow",
+    precipitation_info: "Highest chance of precipitation during opening hours",
+    snow: "Natural snow",
+    snow_info: "Natural snow at weather station {s}, not on the slopes",
     picker_name: "Sveitsi slopes",
     picker_desc: "Lifts, slopes and opening hours of Sveitsi ski centre, Hyvinkää.",
   },
@@ -185,6 +205,7 @@ class SveitsiRinteetCard extends HTMLElement {
             { name: "show_counters", selector: { boolean: {} } },
             { name: "show_week", selector: { boolean: {} } },
             { name: "show_weather", selector: { boolean: {} } },
+            { name: "show_conditions", selector: { boolean: {} } },
           ],
         },
         {
@@ -207,6 +228,7 @@ class SveitsiRinteetCard extends HTMLElement {
           show_counters: "Hissit ja rinteet / Lifts and slopes",
           show_week: "Viikon aukiolot / Week",
           show_weather: "Sää / Weather",
+          show_conditions: "Tuuli, sade ja lumi / Wind, rain and snow",
           weather: "Lämpötila / Temperature",
           open_now: "Auki nyt / Open now",
           lifts: "Hissit / Lifts",
@@ -219,7 +241,7 @@ class SveitsiRinteetCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { show_counters: true, show_week: true, show_weather: true, ...config, entities: { ...(config.entities || {}) } };
+    this._config = { show_counters: true, show_week: true, show_weather: true, show_conditions: true, ...config, entities: { ...(config.entities || {}) } };
     this._signature = null;
     if (this._hass) this._render();
   }
@@ -368,6 +390,55 @@ class SveitsiRinteetCard extends HTMLElement {
       </div>`;
   }
 
+  // Ennen avaamista näytetään avaamishetken sää, muulloin kuluvan tunnin.
+  _conditions(s, ids, t) {
+    if (!this._config.show_conditions) return "";
+    const HOUR = 3600000;
+    const now = Date.now();
+    const today = (s.today && s.today.attributes) || {};
+    const opens = today.opens ? new Date(today.opens).getTime() : null;
+    const closes = today.closes ? new Date(today.closes).getTime() : null;
+    const before = opens !== null && now < opens;
+    const target = before ? opens : now;
+    const ok = (st) => st && !["unknown", "unavailable"].includes(st.state);
+    const forecast = ((ok(s.weather) && s.weather.attributes.forecast) || []).map((f) => ({ ...f, at: new Date(f.time).getTime() }));
+    const hour = forecast.reduce((a, b) => (a && Math.abs(a.at - target) <= Math.abs(b.at - target) ? a : b), null);
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
+    const minus = (v) => String(v === 0 ? 0 : v).replace("-", "−");
+    const tiles = [];
+    const tile = (icon, value, label, id, info) =>
+      tiles.push(`
+        <div class="cond" data-entity="${esc(id)}" title="${esc(info || label)}">
+          <ha-icon icon="${icon}"></ha-icon><span class="cond-value">${value}</span><span class="cond-label">${label}</span>
+        </div>`);
+    const useful = hour && Math.abs(hour.at - target) <= 1.5 * HOUR;
+    if (useful) {
+      const feels = num(hour.feels_like);
+      const wind = num(hour.wind);
+      const gust = num(hour.gust);
+      if (feels !== null) tile("mdi:thermometer", `${minus(feels)}°`, t.feels_like, ids.feels_like);
+      if (wind !== null) {
+        tile("mdi:weather-windy", `${wind}<small>${gust !== null ? ` (${gust})` : ""} m/s</small>`, gust !== null ? t.wind_gust : t.wind, ids.wind);
+      }
+      // Sateesta kerrotaan suurin todennäköisyys jäljellä olevana aukioloaikana.
+      const isOpenLater = closes !== null && now < closes;
+      const rain = forecast
+        .filter((f) => (isOpenLater ? f.at > target - HOUR && f.at < closes : f === hour))
+        .map((f) => num(f.precipitation_probability))
+        .filter((v) => v !== null);
+      if (rain.length) {
+        tile("mdi:umbrella-outline", `${Math.max(...rain)}<small> %</small>`, t.precipitation, ids.precipitation, isOpenLater ? t.precipitation_info : "");
+      }
+    }
+    if (ok(s.snow) && num(Number(s.snow.state)) !== null) {
+      tile("mdi:snowflake", `${num(Number(s.snow.state))}<small> ${esc(s.snow.attributes.unit_of_measurement || "cm")}</small>`, t.snow, ids.snow,
+        fmt(t.snow_info, { s: s.snow.attributes.station || "" }));
+    }
+    if (!tiles.length) return "";
+    const heading = before && useful ? `<div class="section-title">${fmt(t.weather_at, { t: clockText(today.opens) })}</div>` : "";
+    return `${heading}<div class="conds${heading ? "" : " spaced"}">${tiles.join("")}</div>`;
+  }
+
   _badge(openNow, today, t) {
     if (openNow && openNow.state === "on") return { cls: "open", text: t.open_now, icon: "mdi:ski" };
     const a = (today && today.attributes) || {};
@@ -416,9 +487,10 @@ class SveitsiRinteetCard extends HTMLElement {
           ${this._dayRow("today", t.today, s.today, this._todayStatus(s.today, t), l, t)}
           ${this._dayRow("tomorrow", t.tomorrow, s.tomorrow, this._tomorrowStatus(s.tomorrow, t), l, t)}
           ${this._config.show_week ? this._week(s.today, l, t) : ""}
+          ${this._conditions(s, ids, t)}
           <div class="footer">
             <a href="https://sveitsinhiihtokeskus.fi/rinteet/" target="_blank" rel="noopener">sveitsinhiihtokeskus.fi</a>
-            <span>${updated}${s.weather && this._config.show_weather ? ` · ${t.weather_src}` : ""}</span>
+            <span>${updated}${(s.weather || s.snow) && (this._config.show_weather || this._config.show_conditions) ? ` · ${t.weather_src}` : ""}</span>
           </div>
         </div>
       </ha-card>`;
@@ -435,7 +507,7 @@ class SveitsiRinteetCard extends HTMLElement {
 
 const STYLE = `
   :host { display: block; }
-  ha-card { overflow: hidden; }
+  ha-card { overflow: hidden; container-type: inline-size; }
   ha-icon { --mdc-icon-size: 18px; display: inline-flex; }
   .header {
     position: relative;
@@ -536,9 +608,36 @@ const STYLE = `
   .day.special::after {
     content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f39c12;
   }
+  .conds { display: flex; padding: 8px 2px; border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
+  .conds.spaced { margin-top: 12px; }
+  .cond {
+    flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: 0 4px; cursor: pointer; white-space: nowrap;
+    border-left: 1px solid var(--divider-color, rgba(127,127,127,0.2));
+  }
+  .cond:first-child { border-left: 0; }
+  .cond ha-icon { --mdc-icon-size: 20px; color: #1e88e5; }
+  .cond-value { margin-top: 2px; font-size: 1.02em; font-weight: 600; line-height: 1.3; color: var(--primary-text-color); }
+  .cond-value small { font-size: 0.78em; font-weight: 500; color: var(--secondary-text-color); }
+  .cond-label { font-size: 0.7em; line-height: 1.3; color: var(--secondary-text-color); }
   .footer { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; margin-top: 12px; font-size: 0.75em; color: var(--secondary-text-color); }
   .footer a { color: inherit; text-decoration: none; }
   .missing { padding: 16px; color: var(--secondary-text-color); }
+  @container (max-width: 410px) {
+    .header { gap: 6px; padding-left: 14px; padding-right: 12px; }
+    .title { font-size: 1.2em; gap: 6px; }
+    .side { flex: 0 0 auto; }
+    .weather { padding: 2px 6px; gap: 4px; }
+    .weather ha-icon { --mdc-icon-size: 22px; }
+    .weather .temp { font-size: 1.1em; }
+    .badge { font-size: 0.8em; padding: 4px 9px; }
+  }
+  @container (max-width: 330px) {
+    .title > ha-icon { display: none; }
+    .day .hh { font-size: 0.64em; }
+    .cond { padding: 0 2px; }
+    .cond-value { font-size: 0.92em; }
+    .cond-label { font-size: 0.64em; }
+  }
 `;
 
 if (!customElements.get("sveitsi-rinteet-card")) {

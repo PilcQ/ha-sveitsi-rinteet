@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from .api import SveitsiApiError, SveitsiClient
 from .const import DOMAIN, SCHEDULE_INTERVAL, UPDATE_INTERVAL, WEATHER_INTERVAL
 from .parser import Hours, Schedule, SlopeStatus, SveitsiParseError, hours_for
-from .weather_fmi import FmiParseError, Weather
+from .weather_fmi import MAX_SNOW_AGE, FmiParseError, Snow, Weather, nearest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,7 +24,18 @@ class SveitsiData:
     status: SlopeStatus
     status_date: date
     schedule: Schedule = field(default_factory=Schedule)
-    weather: Weather | None = None
+    forecast: list[Weather] = field(default_factory=list)
+    snow: Snow | None = None
+
+    @property
+    def weather(self) -> Weather | None:
+        """Kuluvan tunnin ennuste."""
+        return nearest(self.forecast, dt_util.utcnow())
+
+    @property
+    def fresh_snow(self) -> Snow | None:
+        """Lumensyvyys, ellei mittaus ole vanhentunut."""
+        return self.snow if self.snow and dt_util.utcnow() - self.snow.time <= MAX_SNOW_AGE else None
 
     def hours(self, day: date) -> Hours | None:
         return hours_for(day, self.schedule, self.status.today, self.status_date)
@@ -38,7 +49,8 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         self.client = client
         self._schedule = Schedule()
         self._schedule_fetched: datetime | None = None
-        self._weather: Weather | None = None
+        self._forecast: list[Weather] = []
+        self._snow: Snow | None = None
         self._weather_fetched: datetime | None = None
 
     async def _refresh_schedule(self) -> None:
@@ -62,11 +74,15 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         now = dt_util.utcnow()
         if self._weather_fetched and now - self._weather_fetched < WEATHER_INTERVAL:
             return
-        # Sää on valinnainen: virheessä pidetään edellinen tieto.
+        # Kumpikin on valinnainen: virheessä pidetään edellinen tieto, kunnes se vanhenee.
         try:
-            self._weather = await self.client.weather()
+            self._forecast = await self.client.forecast()
         except (SveitsiApiError, FmiParseError) as err:
             _LOGGER.warning("Säätietoa ei saatu Ilmatieteen laitokselta: %s", err)
+        try:
+            self._snow = await self.client.snow()
+        except (SveitsiApiError, FmiParseError) as err:
+            _LOGGER.warning("Lumensyvyyttä ei saatu Ilmatieteen laitokselta: %s", err)
         self._weather_fetched = now
 
     async def _async_update_data(self) -> SveitsiData:
@@ -76,4 +92,4 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             raise UpdateFailed(str(err)) from err
         await self._refresh_schedule()
         await self._refresh_weather()
-        return SveitsiData(status, dt_util.now().date(), self._schedule, self._weather)
+        return SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow)

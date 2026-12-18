@@ -34,6 +34,21 @@
       },
       "hours_tomorrow": {
         "name": "Opening hours tomorrow"
+      },
+      "feels_like": {
+        "name": "Feels like"
+      },
+      "wind": {
+        "name": "Wind speed"
+      },
+      "gust": {
+        "name": "Wind gust"
+      },
+      "precipitation_probability": {
+        "name": "Precipitation probability"
+      },
+      "natural_snow": {
+        "name": "Natural snow in Hyvinkää"
       }
     },
     "binary_sensor": {
