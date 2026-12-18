@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -70,7 +70,9 @@ const TEXTS = {
     h: "h",
     d: "pv",
     weather_src: "Sää: Ilmatieteen laitos",
-    weather_at: "Sää klo {t}",
+    weather_today: "Sää tänään klo {t}",
+    weather_tomorrow: "Sää huomenna klo {t}",
+    weather_now: "Sää nyt",
     feels_like: "Tuntuu kuin",
     wind: "Tuuli",
     wind_gust: "Tuuli (puuska)",
@@ -113,7 +115,9 @@ const TEXTS = {
     h: "h",
     d: "d",
     weather_src: "Weather: FMI",
-    weather_at: "Weather at {t}",
+    weather_today: "Weather today at {t}",
+    weather_tomorrow: "Weather tomorrow at {t}",
+    weather_now: "Weather now",
     feels_like: "Feels like",
     wind: "Wind",
     wind_gust: "Wind (gust)",
@@ -390,19 +394,27 @@ class SveitsiRinteetCard extends HTMLElement {
       </div>`;
   }
 
-  // Ennen avaamista näytetään avaamishetken sää, muulloin kuluvan tunnin.
+  // Aukioloaikana näytetään kuluvan tunnin sää, muulloin seuraavan avaamishetken (tänään tai huomenna).
   _conditions(s, ids, t) {
     if (!this._config.show_conditions) return "";
     const HOUR = 3600000;
     const now = Date.now();
-    const today = (s.today && s.today.attributes) || {};
-    const opens = today.opens ? new Date(today.opens).getTime() : null;
-    const closes = today.closes ? new Date(today.closes).getTime() : null;
-    const before = opens !== null && now < opens;
-    const target = before ? opens : now;
     const ok = (st) => st && !["unknown", "unavailable"].includes(st.state);
     const forecast = ((ok(s.weather) && s.weather.attributes.forecast) || []).map((f) => ({ ...f, at: new Date(f.time).getTime() }));
-    const hour = forecast.reduce((a, b) => (a && Math.abs(a.at - target) <= Math.abs(b.at - target) ? a : b), null);
+    const nearest = (at) => {
+      const hour = forecast.reduce((a, b) => (a && Math.abs(a.at - at) <= Math.abs(b.at - at) ? a : b), null);
+      return hour && Math.abs(hour.at - at) <= 1.5 * HOUR ? hour : null;
+    };
+    const day = (st, heading) => {
+      const a = (st && st.attributes) || {};
+      return a.opens && a.closes ? { opens: new Date(a.opens).getTime(), closes: new Date(a.closes).getTime(), iso: a.opens, heading } : null;
+    };
+    // Seuraava aukiolo. Jos ennuste ei yllä sinne asti, näytetään nykyhetki.
+    let next = [day(s.today, t.weather_today), day(s.tomorrow, t.weather_tomorrow)].find((d) => d && now < d.closes);
+    if (next && now < next.opens && !nearest(next.opens)) next = null;
+    const before = next && now < next.opens;
+    const target = before ? next.opens : now;
+    const hour = nearest(target);
     const num = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
     const minus = (v) => String(v === 0 ? 0 : v).replace("-", "−");
     const tiles = [];
@@ -411,8 +423,7 @@ class SveitsiRinteetCard extends HTMLElement {
         <div class="cond" data-entity="${esc(id)}" title="${esc(info || label)}">
           <ha-icon icon="${icon}"></ha-icon><span class="cond-value">${value}</span><span class="cond-label">${label}</span>
         </div>`);
-    const useful = hour && Math.abs(hour.at - target) <= 1.5 * HOUR;
-    if (useful) {
+    if (hour) {
       const feels = num(hour.feels_like);
       const wind = num(hour.wind);
       const gust = num(hour.gust);
@@ -421,13 +432,12 @@ class SveitsiRinteetCard extends HTMLElement {
         tile("mdi:weather-windy", `${wind}<small>${gust !== null ? ` (${gust})` : ""} m/s</small>`, gust !== null ? t.wind_gust : t.wind, ids.wind);
       }
       // Sateesta kerrotaan suurin todennäköisyys jäljellä olevana aukioloaikana.
-      const isOpenLater = closes !== null && now < closes;
       const rain = forecast
-        .filter((f) => (isOpenLater ? f.at > target - HOUR && f.at < closes : f === hour))
+        .filter((f) => (next ? f.at > target - HOUR && f.at < next.closes : f === hour))
         .map((f) => num(f.precipitation_probability))
         .filter((v) => v !== null);
       if (rain.length) {
-        tile("mdi:umbrella-outline", `${Math.max(...rain)}<small> %</small>`, t.precipitation, ids.precipitation, isOpenLater ? t.precipitation_info : "");
+        tile("mdi:umbrella-outline", `${Math.max(...rain)}<small> %</small>`, t.precipitation, ids.precipitation, next ? t.precipitation_info : "");
       }
     }
     if (ok(s.snow) && num(Number(s.snow.state)) !== null) {
@@ -435,8 +445,8 @@ class SveitsiRinteetCard extends HTMLElement {
         fmt(t.snow_info, { s: s.snow.attributes.station || "" }));
     }
     if (!tiles.length) return "";
-    const heading = before && useful ? `<div class="section-title">${fmt(t.weather_at, { t: clockText(today.opens) })}</div>` : "";
-    return `${heading}<div class="conds${heading ? "" : " spaced"}">${tiles.join("")}</div>`;
+    const heading = before ? fmt(next.heading, { t: clockText(next.iso) }) : t.weather_now;
+    return `<div class="section-title">${heading}</div><div class="conds">${tiles.join("")}</div>`;
   }
 
   _badge(openNow, today, t) {
@@ -609,7 +619,6 @@ const STYLE = `
     content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f39c12;
   }
   .conds { display: flex; padding: 8px 2px; border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
-  .conds.spaced { margin-top: 12px; }
   .cond {
     flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: 0 4px; cursor: pointer; white-space: nowrap;
     border-left: 1px solid var(--divider-color, rgba(127,127,127,0.2));

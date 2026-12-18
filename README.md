@@ -100,8 +100,9 @@ Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**.
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä
-- tuntuu kuin, tuuli ja puuska, sade ja luonnonlumi. Ennen avaamista näkyy avaamishetken sää (*Sää klo 16*),
-  muulloin kuluvan tunnin. Sade on suurin todennäköisyys jäljellä olevana aukioloaikana.
+- tuntuu kuin, tuuli ja puuska, sade ja luonnonlumi. Aukioloaikana näkyy kuluvan tunnin sää (*Sää nyt*),
+  muulloin seuraavan avaamishetken (*Sää tänään klo 16* tai *Sää huomenna klo 10*). Sade on suurin todennäköisyys
+  aukioloaikana.
 
 Kortin rivejä klikkaamalla aukeaa entiteetin tiedot. Kortti seuraa Home Assistantin teemaa
 (vaalea ja tumma) ja kieltä (suomi, muilla kielillä englanti).
