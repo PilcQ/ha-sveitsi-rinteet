@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import aiohttp
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .const import USER_AGENT
@@ -24,8 +26,14 @@ class SveitsiApiError(Exception):
 
 
 class SveitsiClient:
-    def __init__(self, session: aiohttp.ClientSession) -> None:
-        self._session = session
+    """Hakee sivut ja jäsentää ne.
+
+    Jäsennys on hidasta, joten se ajetaan aina säikeessä eikä tapahtumasilmukassa.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+        self._session = async_get_clientsession(hass)
 
     async def _get(self, url: str, json: bool = False):
         try:
@@ -43,17 +51,20 @@ class SveitsiClient:
             raise SveitsiApiError(f"{url}: {err}") from err
 
     async def slope_status(self) -> SlopeStatus:
-        return parse_slopes_page(await self._get(SLOPES_URL))
+        page = await self._get(SLOPES_URL)
+        return await self._hass.async_add_executor_job(parse_slopes_page, page)
 
     async def weekly_hours(self):
-        return parse_weekly_hours(await self._get(HOURS_URL))
+        page = await self._get(HOURS_URL)
+        return await self._hass.async_add_executor_job(parse_weekly_hours, page)
 
     async def exceptions(self):
         posts = await self._get(POSTS_URL, json=True)
         if not isinstance(posts, list):
             raise SveitsiApiError("Tiedotteiden vastaus ei ollut lista")
-        return parse_posts(posts)
+        return await self._hass.async_add_executor_job(parse_posts, posts)
 
     async def weather(self) -> Weather | None:
         now = dt_util.utcnow()
-        return parse_forecast(await self._get(forecast_url(now)), now)
+        xml = await self._get(forecast_url(now))
+        return await self._hass.async_add_executor_job(parse_forecast, xml, now)
