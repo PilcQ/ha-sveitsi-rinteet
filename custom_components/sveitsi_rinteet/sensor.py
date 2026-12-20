@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -27,12 +27,14 @@ from . import SveitsiConfigEntry
 from .coordinator import SveitsiCoordinator
 from .entity import SveitsiEntity, as_datetime
 from .parser import Counter
-from .weather_fmi import ATTRIBUTION, ICONS, STATION_NAME, Weather
+from .weather_fmi import ATTRIBUTION, FORECAST_HOURS, ICONS, STATION_NAME, Weather, day_summary
 
 # Koordinaattori hakee tiedot kaikille entiteeteille.
 PARALLEL_UPDATES = 0
 
 CLOSED = "Suljettu"
+# Suljetun päivän sää lasketaan tältä päiväsaikaan osuvalta väliltä.
+DAYTIME = (time(10), time(18))
 WEEKDAY_NAMES = ["ma", "ti", "ke", "to", "pe", "la", "su"]
 
 # Avain on samalla Weather-luokan kenttä.
@@ -120,6 +122,8 @@ class HoursSensor(SveitsiEntity, SensorEntity):
     """Tila: '16–20' tai 'Suljettu'."""
 
     _attr_icon = "mdi:clock-outline"
+    # Viikkonäkymä sääennusteineen on kortille. Historiaan sitä ei tarvitse tallentaa.
+    _unrecorded_attributes = frozenset({"week"})
 
     def __init__(self, coordinator: SveitsiCoordinator, key: str, offset: int) -> None:
         super().__init__(coordinator, key)
@@ -151,12 +155,22 @@ class HoursSensor(SveitsiEntity, SensorEntity):
             )
         if self._offset == 0:
             week = []
+            forecast = self.coordinator.data.forecast if self.coordinator.data else []
+            tz = dt_util.get_default_time_zone()
             for i in range(7):
                 d = day + timedelta(days=i)
                 h = self._hours(d)
+                start, end = as_datetime(d, h) if h else (None, None)
+                if not start or not end:
+                    start, end = (datetime.combine(d, t, tz) for t in DAYTIME)
+                summary = day_summary(forecast, start, end)
+                if summary is None and i == 0:
+                    # Tämän päivän aukiolo on jo ohi: näytetään loppuillan sää.
+                    summary = day_summary(forecast, dt_util.now(), datetime.combine(d + timedelta(days=1), time(0), tz))
                 week.append(
                     {"date": d.isoformat(), "weekday": WEEKDAY_NAMES[d.weekday()],
-                     "hours": h.text() if h else None, "note": h.note if h else None}
+                     "hours": h.text() if h else None, "note": h.note if h else None,
+                     "weather": summary}
                 )
             attrs["week"] = week
         return attrs
@@ -224,6 +238,7 @@ class TemperatureSensor(SveitsiEntity, SensorEntity):
                     "precipitation_probability": hour.precipitation_probability,
                 }
                 for hour in self.coordinator.data.forecast
+                if hour.time < weather.time + timedelta(hours=FORECAST_HOURS)
             ],
         }
 

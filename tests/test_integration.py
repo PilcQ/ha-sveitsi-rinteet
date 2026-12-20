@@ -216,6 +216,13 @@ async def test_temperature(hass: HomeAssistant, aioclient_mock, freezer: FrozenD
     assert "Ilmatieteen laitos" in state.attributes["attribution"]
     assert [hour["precipitation_probability"] for hour in state.attributes["forecast"]] == [2.0, 12.4, 35.0, 20.0]
 
+    # Viikkonäkymän päiväennuste: tämän päivän aukiolo (16–20) on fixturen ulkopuolella,
+    # joten näytetään loppupäivän sää. Muille päiville fixturessa ei ole ennustetta.
+    week = hass.states.get("sensor.sveitsi_aukiolo_tanaan").attributes["week"]
+    assert week[0]["weather"]["condition"] is not None
+    assert week[0]["weather"]["temp_min"] <= week[0]["weather"]["temperature"] <= week[0]["weather"]["temp_max"]
+    assert all(d["weather"] is None for d in week[1:])
+
 
 async def test_conditions(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
     """Tuntuu kuin, tuuli, puuska, sade ja luonnonlumi."""

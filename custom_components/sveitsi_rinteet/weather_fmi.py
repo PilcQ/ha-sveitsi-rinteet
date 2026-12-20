@@ -6,6 +6,7 @@ Tuntiennuste Sveitsin rinteille ja luonnonlumen syvyys lähimmältä sääasemal
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -22,6 +23,10 @@ STATION_ID = "101130"
 STATION_NAME = "Hyvinkää Hyvinkäänkylä"
 PARAMETERS = "Temperature,WeatherSymbol3,FeelsLike,WindSpeedMS,HourlyMaximumGust,PoP"
 FORECAST_HOURS = 24
+# Viikkonäkymän päiväennusteisiin haetaan 8 vuorokautta. FMI:n ennuste ulottuu noin 10 vuorokauteen.
+FORECAST_FETCH_HOURS = 8 * 24
+# Sadetta näytetään päivän kuvakkeena, jos sitä on ainakin näin suuressa osassa tunneista.
+PRECIP_SHARE = 0.25
 ATTRIBUTION = "Ilmatieteen laitos, avoin data (CC BY 4.0)"
 _NS = "{http://xml.fmi.fi/schema/wfs/2.0}"
 # Lähin ennusteaika saa olla korkeintaan tämän verran nykyhetkestä.
@@ -122,7 +127,7 @@ def forecast_url(now: datetime) -> str:
         "parameters": PARAMETERS,
         "timestep": "60",
         "starttime": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "endtime": (start + timedelta(hours=FORECAST_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "endtime": (start + timedelta(hours=FORECAST_FETCH_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     return f"{FMI_URL}?{urlencode(params)}"
 
@@ -202,3 +207,34 @@ def parse_snow(xml: str) -> Snow | None:
         return None
     when, depth = max(depths)
     return Snow(when, max(0.0, depth))
+
+
+def _is_precipitation(symbol: int) -> bool:
+    return symbol >= 21 and symbol < 91
+
+
+def day_summary(hours: list[Weather], start: datetime, end: datetime) -> dict | None:
+    """Yhden päivän sää aikavälillä start–end (aukioloaika): kuvake ja keskilämpötila.
+
+    Kuvake on yleisin sääsymboli. Sade voittaa, jos sitä on ainakin neljänneksessä tunneista,
+    jotta sadepäivä ei näy pilvisenä.
+    """
+    window = [hour for hour in hours if start <= hour.time < end]
+    if not window:
+        return None
+    temps = [hour.temperature for hour in window]
+    symbols = [hour.symbol for hour in window if hour.symbol in SYMBOLS]
+    symbol = None
+    if symbols:
+        wet = [s for s in symbols if _is_precipitation(s)]
+        pool = wet if len(wet) >= max(1, len(symbols) * PRECIP_SHARE) else symbols
+        symbol = Counter(pool).most_common(1)[0][0]
+    condition, description = SYMBOLS[symbol] if symbol is not None else (None, None)
+    return {
+        "condition": condition,
+        "description": description,
+        "symbol": symbol,
+        "temperature": round(sum(temps) / len(temps), 1),
+        "temp_min": round(min(temps), 1),
+        "temp_max": round(max(temps), 1),
+    }

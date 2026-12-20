@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.6.0";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -208,6 +208,7 @@ class SveitsiRinteetCard extends HTMLElement {
           schema: [
             { name: "show_counters", selector: { boolean: {} } },
             { name: "show_week", selector: { boolean: {} } },
+            { name: "show_week_weather", selector: { boolean: {} } },
             { name: "show_weather", selector: { boolean: {} } },
             { name: "show_conditions", selector: { boolean: {} } },
           ],
@@ -231,6 +232,7 @@ class SveitsiRinteetCard extends HTMLElement {
           title: "Otsikko / Title",
           show_counters: "Hissit ja rinteet / Lifts and slopes",
           show_week: "Viikon aukiolot / Week",
+          show_week_weather: "Viikon sääennuste / Week forecast",
           show_weather: "Sää / Weather",
           show_conditions: "Tuuli, sade ja lumi / Wind, rain and snow",
           weather: "Lämpötila / Temperature",
@@ -245,7 +247,7 @@ class SveitsiRinteetCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { show_counters: true, show_week: true, show_weather: true, show_conditions: true, ...config, entities: { ...(config.entities || {}) } };
+    this._config = { show_counters: true, show_week: true, show_week_weather: true, show_weather: true, show_conditions: true, ...config, entities: { ...(config.entities || {}) } };
     this._signature = null;
     if (this._hass) this._render();
   }
@@ -364,6 +366,18 @@ class SveitsiRinteetCard extends HTMLElement {
   _week(st, l, t) {
     const week = (st && st.attributes.week) || [];
     if (!week.length) return "";
+    const showWx = this._config.show_week_weather && week.some((d) => d.weather);
+    const wx = showWx
+      ? week
+          .map((d) => {
+            const w = d.weather;
+            if (!w) return `<div class="wx"></div>`;
+            const icon = WEATHER_ICONS[w.condition] || "mdi:thermometer";
+            const tip = [w.description, `${Math.round(w.temp_min)}…${Math.round(w.temp_max)} °C`].filter(Boolean).join(", ");
+            return `<div class="wx" title="${esc(tip)}"><ha-icon icon="${esc(icon)}"></ha-icon><span>${Math.round(w.temperature)}°</span></div>`;
+          })
+          .join("")
+      : "";
     const days = week
       .map((d, i) => {
         const closed = !d.hours || d.hours.toLowerCase().startsWith("suljettu");
@@ -377,7 +391,7 @@ class SveitsiRinteetCard extends HTMLElement {
           </div>`;
       })
       .join("");
-    return `<div class="section-title">${t.week}</div><div class="week">${days}</div>`;
+    return `<div class="section-title">${t.week}</div><div class="week">${wx}${days}</div>`;
   }
 
   _weather(st, id) {
@@ -606,6 +620,9 @@ const STYLE = `
 
   .section-title { margin: 12px 0 6px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .wx { display: flex; flex-direction: column; align-items: center; min-width: 0; padding-bottom: 2px; line-height: 1.15; }
+  .wx ha-icon { --mdc-icon-size: 22px; color: #1e88e5; }
+  .wx span { font-size: 0.74em; font-weight: 600; color: var(--primary-text-color); }
   .day {
     display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 10px; min-width: 0;
     background: var(--secondary-background-color, rgba(127,127,127,0.08)); position: relative;
@@ -643,6 +660,7 @@ const STYLE = `
   @container (max-width: 330px) {
     .title > ha-icon { display: none; }
     .day .hh { font-size: 0.64em; }
+    .wx ha-icon { --mdc-icon-size: 18px; }
     .cond { padding: 0 2px; }
     .cond-value { font-size: 0.92em; }
     .cond-label { font-size: 0.64em; }

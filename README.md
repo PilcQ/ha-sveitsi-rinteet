@@ -73,7 +73,7 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 |---|---|---|
 | `sensor.sveitsi_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`) |
 | `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
-| `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää) |
+| `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää, jokaisella päivällä `weather`: `condition`, `description`, `temperature`, `temp_min`, `temp_max`) |
 | `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
 | `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time`, `forecast` (seuraavat 24 tuntia, ei tallennu historiaan) |
 | `sensor.sveitsi_tuntuu_kuin` | kuluvan tunnin "tuntuu kuin" -lämpötila (°C) | |
@@ -100,7 +100,8 @@ Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**.
 - lämpötilan ja sääkuvakkeen (aurinko, pilvi, lumisade, räntä…) otsikkopalkissa
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
-- koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä
+- koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä, ja jokaisen päivän yllä sääkuvake ja
+  keskilämpötila aukioloajalta (suljettuna päivänä klo 10–18) Ilmatieteen laitoksen ennusteesta
 - tuntuu kuin, tuuli ja puuska, sade ja luonnonlumi. Aukioloaikana näkyy kuluvan tunnin sää (*Sää nyt*),
   muulloin seuraavan avaamishetken (*Sää tänään klo 16* tai *Sää huomenna klo 10*). Sade on suurin todennäköisyys
   aukioloaikana.
@@ -113,6 +114,7 @@ type: custom:sveitsi-rinteet-card
 title: Sveitsi
 show_counters: true   # hissit ja rinteet
 show_week: true       # viikon aukiolot
+show_week_weather: true  # viikon päiväkohtainen sääkuvake ja lämpötila
 show_weather: true    # lämpötila ja sää otsikossa
 show_conditions: true # tuntuu kuin, tuuli, sade ja luonnonlumi
 ```
