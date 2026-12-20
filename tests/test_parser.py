@@ -148,7 +148,7 @@ def test_fmi_forecast_nearest_hour():
     assert nearest([], now) is None
     url = forecast_url(now)
     assert "starttime=2026-12-15T10%3A00%3A00Z" in url and "latlon=60.634%2C24.836" in url
-    assert "endtime=2026-12-16T10%3A00%3A00Z" in url
+    assert "endtime=2026-12-23T10%3A00%3A00Z" in url  # 8 vrk viikkonäkymää varten
 
 
 def test_fmi_snow():
@@ -186,3 +186,27 @@ def test_latest_news():
             "title": {"rendered": "lumi &amp; aurinko &#8211; <b>auki</b>"}}
     assert parse_latest_news([post, *posts]).title == "Lumi & aurinko – auki"
     assert parse_latest_news([{**post, "link": "javascript:alert(1)"}, {"title": None}]) is None
+
+
+def test_fmi_day_summary():
+    from datetime import datetime, timedelta, timezone
+
+    from custom_components.sveitsi_rinteet.weather_fmi import Weather, day_summary
+
+    start = datetime(2026, 12, 20, 8, 0, tzinfo=timezone.utc)
+
+    def day(symbols, temps):
+        return [Weather(start + timedelta(hours=i), t, s) for i, (s, t) in enumerate(zip(symbols, temps))]
+
+    end = start + timedelta(hours=8)
+    # Yleisin symboli voittaa, kun sadetta on vähän.
+    summary = day_summary(day([3, 3, 3, 3, 3, 3, 3, 51], [-2, -1, 0, 1, 2, 1, 0, -1]), start, end)
+    assert summary["condition"] == "cloudy" and summary["description"] == "Pilvistä"
+    assert (summary["temperature"], summary["temp_min"], summary["temp_max"]) == (0.0, -2, 2)
+    # Sade näkyy, jos sitä on ainakin neljänneksessä tunneista.
+    summary = day_summary(day([3, 3, 3, 3, 3, 3, 51, 52], [0] * 8), start, end)
+    assert summary["symbol"] in (51, 52) and summary["condition"] == "snowy"
+    # Aukioloajan ulkopuoliset tunnit eivät vaikuta.
+    hours = day([1, 1, 32, 32, 32, 32], [5, 5, 1, 1, 1, 1])
+    assert day_summary(hours, start, start + timedelta(hours=2))["condition"] == "sunny"
+    assert day_summary(hours, end, end + timedelta(hours=1)) is None
