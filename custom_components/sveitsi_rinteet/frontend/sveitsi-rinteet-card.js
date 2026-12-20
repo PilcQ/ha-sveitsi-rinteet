@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.6.1";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -391,7 +391,7 @@ class SveitsiRinteetCard extends HTMLElement {
           </div>`;
       })
       .join("");
-    return `<div class="section-title">${t.week}</div><div class="week">${wx}${days}</div>`;
+    return `<div class="week" aria-label="${esc(t.week)}">${wx}${days}</div>`;
   }
 
   _weather(st, id) {
@@ -619,7 +619,7 @@ const STYLE = `
   .note a { color: var(--primary-color, #1e88e5); text-decoration: none; }
 
   .section-title { margin: 12px 0 6px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
-  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
   .wx { display: flex; flex-direction: column; align-items: center; min-width: 0; padding-bottom: 2px; line-height: 1.15; }
   .wx ha-icon { --mdc-icon-size: 22px; color: #1e88e5; }
   .wx span { font-size: 0.74em; font-weight: 600; color: var(--primary-text-color); }
