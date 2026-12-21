@@ -22,6 +22,7 @@ SLOPES = (FIXTURES / "rinteet.html").read_text(encoding="utf-8")
 CONTACT = (FIXTURES / "ota-yhteytta.html").read_text(encoding="utf-8")
 POSTS = (FIXTURES / "posts.json").read_text(encoding="utf-8")
 FMI = (FIXTURES / "fmi.xml").read_text(encoding="utf-8")
+UV = (FIXTURES / "fmi-uv-joulukuu.xml").read_text(encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)
@@ -222,6 +223,30 @@ async def test_temperature(hass: HomeAssistant, aioclient_mock, freezer: FrozenD
     assert week[0]["weather"]["condition"] is not None
     assert week[0]["weather"]["temp_min"] <= week[0]["weather"]["temperature"] <= week[0]["weather"]["temp_max"]
     assert all(d["weather"] is None for d in week[1:])
+
+
+async def test_uv_index(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """UV-indeksi lämpötila-anturin attribuuttina. Muut FMI-kyselyt eivät sisällä UV-arvoja."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    aioclient_mock.get(FMI_URL, text=UV, params={"storedquery_id": "fmi::observations::radiation::simple"})
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    assert hass.states.get("sensor.sveitsi_lampotila").attributes["uv_index"] == 0
+    assert (await async_get_config_entry_diagnostics(hass, entry))["weather"]["uv_index"] == 0
+
+
+async def test_uv_failure_keeps_weather(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    """UV-kyselyn virhe ei kaada säätä: UV on tyhjä ja lämpötila näkyy."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    aioclient_mock.get(FMI_URL, status=503, params={"storedquery_id": "fmi::observations::radiation::simple"})
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    state = hass.states.get("sensor.sveitsi_lampotila")
+    assert float(state.state) == -6.8
+    assert state.attributes["uv_index"] is None
+    assert len(state.attributes["forecast"]) == 4
 
 
 async def test_conditions(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:

@@ -75,7 +75,7 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 | `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
 | `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää, jokaisella päivällä `weather`: `condition`, `description`, `temperature`, `temp_min`, `temp_max`) |
 | `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
-| `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time`, `forecast` (seuraavat 24 tuntia, ei tallennu historiaan) |
+| `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time`, `uv_index` (UV-indeksi kokonaislukuna Helsinki Kumpulan mittauksesta, tai `null`), `forecast` (seuraavat 24 tuntia, ei tallennu historiaan) |
 | `sensor.sveitsi_tuntuu_kuin` | kuluvan tunnin "tuntuu kuin" -lämpötila (°C) | |
 | `sensor.sveitsi_tuuli` | tuulen nopeus (m/s) | |
 | `sensor.sveitsi_tuulen_puuska` | tunnin kovin puuska (m/s) | |
@@ -98,6 +98,8 @@ Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**.
 
 - onko rinne auki juuri nyt, ja milloin se sulkeutuu tai avautuu
 - lämpötilan ja sääkuvakkeen (aurinko, pilvi, lumisade, räntä…) otsikkopalkissa
+- UV-indeksin otsikkopalkissa ja *Sää nyt* -osiossa, kun se on vähintään 3 (keltainen 3–5, oranssi 6–7,
+  punainen 8+). Talvella ja illalla UV ei näy.
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä, ja jokaisen päivän yllä sääkuvake ja

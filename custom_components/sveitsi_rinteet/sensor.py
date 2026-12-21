@@ -228,6 +228,8 @@ class TemperatureSensor(SveitsiEntity, SensorEntity):
             "description": weather.description,
             "symbol": weather.symbol,
             "forecast_time": weather.time.isoformat(),
+            # Kortti näyttää UV-indeksin, kun se on vähintään 3.
+            "uv_index": self.coordinator.data.uv_index,
             "forecast": [
                 {
                     "time": hour.time.isoformat(),

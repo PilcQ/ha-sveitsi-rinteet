@@ -210,3 +210,36 @@ def test_fmi_day_summary():
     hours = day([1, 1, 32, 32, 32, 32], [5, 5, 1, 1, 1, 1])
     assert day_summary(hours, start, start + timedelta(hours=2))["condition"] == "sunny"
     assert day_summary(hours, end, end + timedelta(hours=1)) is None
+
+
+def test_fmi_uv_index():
+    from datetime import datetime, timezone
+
+    from custom_components.sveitsi_rinteet.weather_fmi import Uv, parse_uv, uv_index, uv_url
+
+    uv = parse_uv((FIXTURES / "fmi-uv.xml").read_text(encoding="utf-8"))
+    assert uv == Uv(datetime(2026, 6, 21, 9, 0, tzinfo=timezone.utc), 5.4)
+    assert uv_index(uv, datetime(2026, 6, 21, 9, 5, tzinfo=timezone.utc)) == 5
+    assert uv_index(Uv(uv.time, 2.5), uv.time) == 3
+    assert uv_index(Uv(uv.time, 6.6), uv.time) == 7
+    assert uv_index(uv, datetime(2026, 6, 21, 10, 30, tzinfo=timezone.utc)) is None  # vanha mittaus
+    assert uv_index(None, uv.time) is None
+    december = parse_uv((FIXTURES / "fmi-uv-joulukuu.xml").read_text(encoding="utf-8"))
+    assert uv_index(december, datetime(2026, 12, 15, 10, 10, tzinfo=timezone.utc)) == 0
+    url = uv_url(datetime(2026, 6, 21, 9, 7, tzinfo=timezone.utc))
+    assert "fmi%3A%3Aobservations%3A%3Aradiation%3A%3Asimple" in url and "parameters=UVB_U" in url
+    assert "endtime=2026-06-21T09%3A00%3A00Z" in url
+
+
+def test_fmi_uv_missing():
+    import pytest
+
+    from custom_components.sveitsi_rinteet.weather_fmi import FmiParseError, parse_uv
+
+    xml = (FIXTURES / "fmi-uv.xml").read_text(encoding="utf-8")
+    import re
+
+    assert parse_uv(re.sub(r"<BsWfs:ParameterValue>[^<]*<", "<BsWfs:ParameterValue>NaN<", xml)) is None
+    assert parse_uv((FIXTURES / "fmi.xml").read_text(encoding="utf-8")) is None  # ei UV-arvoja
+    with pytest.raises(FmiParseError):
+        parse_uv("<ExceptionReport/>")

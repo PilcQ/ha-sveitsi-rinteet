@@ -1,6 +1,7 @@
 """Sää Ilmatieteen laitoksen avoimesta datasta (CC BY 4.0).
 
-Tuntiennuste Sveitsin rinteille ja luonnonlumen syvyys lähimmältä sääasemalta.
+Tuntiennuste Sveitsin rinteille, luonnonlumen syvyys lähimmältä sääasemalta
+ja UV-indeksi lähimmältä UV:ta mittaavalta asemalta.
 """
 
 from __future__ import annotations
@@ -21,6 +22,11 @@ OBSERVATION_QUERY = "fmi::observations::weather::simple"
 # Lähin lumensyvyyttä mittaava asema, noin 5 km rinteiltä.
 STATION_ID = "101130"
 STATION_NAME = "Hyvinkää Hyvinkäänkylä"
+# FMI:n ennusteissa UV-indeksi (UVIndex) on aina tyhjä, joten käytetään mitattua arvoa.
+# Lähin UV:ta mittaava asema on Helsinki Kumpula, noin 48 km rinteiltä. UV vaihtelee alueellisesti vähän.
+UV_QUERY = "fmi::observations::radiation::simple"
+UV_STATION_ID = "101004"
+MAX_UV_AGE = timedelta(hours=1)
 PARAMETERS = "Temperature,WeatherSymbol3,FeelsLike,WindSpeedMS,HourlyMaximumGust,PoP"
 FORECAST_HOURS = 24
 # Viikkonäkymän päiväennusteisiin haetaan 8 vuorokautta. FMI:n ennuste ulottuu noin 10 vuorokauteen.
@@ -116,6 +122,14 @@ class Snow:
     depth: float
 
 
+@dataclass(frozen=True)
+class Uv:
+    """Mitattu UV-indeksi (UVB_U, 10 minuutin keskiarvo)."""
+
+    time: datetime
+    value: float
+
+
 def forecast_url(now: datetime) -> str:
     start = now.astimezone(dt_util.UTC).replace(minute=0, second=0, microsecond=0)
     params = {
@@ -143,6 +157,23 @@ def snow_url(now: datetime) -> str:
         "parameters": "snow_aws",
         "timestep": "60",
         "starttime": (end - MAX_SNOW_AGE).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "endtime": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    return f"{FMI_URL}?{urlencode(params)}"
+
+
+def uv_url(now: datetime) -> str:
+    utc = now.astimezone(dt_util.UTC)
+    end = utc.replace(minute=utc.minute - utc.minute % 10, second=0, microsecond=0)
+    params = {
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "getFeature",
+        "storedquery_id": UV_QUERY,
+        "fmisid": UV_STATION_ID,
+        "parameters": "UVB_U",
+        "timestep": "10",
+        "starttime": (end - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "endtime": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     return f"{FMI_URL}?{urlencode(params)}"
@@ -207,6 +238,22 @@ def parse_snow(xml: str) -> Snow | None:
         return None
     when, depth = max(depths)
     return Snow(when, max(0.0, depth))
+
+
+def parse_uv(xml: str) -> Uv | None:
+    """Uusin UV-mittaus."""
+    values = [(when, v["UVB_U"]) for when, v in _rows(xml).items() if v.get("UVB_U") is not None]
+    if not values:
+        return None
+    when, value = max(values)
+    return Uv(when, max(0.0, value))
+
+
+def uv_index(uv: Uv | None, now: datetime) -> int | None:
+    """Nykyhetken UV-indeksi kokonaislukuna, tai None jos mittaus puuttuu tai on vanha."""
+    if uv is None or abs(now - uv.time) > MAX_UV_AGE:
+        return None
+    return int(uv.value + 0.5)  # pyöristys ylöspäin puolikkaista, kuten sovelluksessa
 
 
 def _is_precipitation(symbol: int) -> bool:

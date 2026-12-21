@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -14,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .api import SveitsiApiError, SveitsiClient
 from .const import DOMAIN, SCHEDULE_INTERVAL, UPDATE_INTERVAL, WEATHER_INTERVAL
 from .parser import Hours, News, Schedule, SlopeStatus, SveitsiParseError, hours_for
-from .weather_fmi import MAX_SNOW_AGE, FmiParseError, Snow, Weather, nearest
+from .weather_fmi import MAX_SNOW_AGE, FmiParseError, Snow, Uv, Weather, nearest, uv_index
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +28,12 @@ class SveitsiData:
     forecast: list[Weather] = field(default_factory=list)
     snow: Snow | None = None
     news: News | None = None
+    uv: Uv | None = None
+
+    @property
+    def uv_index(self) -> int | None:
+        """UV-indeksi kokonaislukuna, ellei mittaus puutu tai ole vanhentunut."""
+        return uv_index(self.uv, dt_util.utcnow())
 
     @property
     def weather(self) -> Weather | None:
@@ -53,6 +60,7 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         self._forecast: list[Weather] = []
         self._snow: Snow | None = None
         self._news: News | None = None
+        self._uv: Uv | None = None
         self._weather_fetched: datetime | None = None
 
     async def _refresh_schedule(self) -> None:
@@ -76,11 +84,22 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         now = dt_util.utcnow()
         if self._weather_fetched and now - self._weather_fetched < WEATHER_INTERVAL:
             return
-        # Kumpikin on valinnainen: virheessä pidetään edellinen tieto, kunnes se vanhenee.
-        try:
-            self._forecast = await self.client.forecast()
-        except (SveitsiApiError, FmiParseError) as err:
-            _LOGGER.warning("Säätietoa ei saatu Ilmatieteen laitokselta: %s", err)
+        # Kaikki ovat valinnaisia: virheessä pidetään edellinen tieto, kunnes se vanhenee.
+        # UV haetaan rinnakkain ennusteen kanssa, eikä sen virhe vaikuta muuhun säähän.
+        forecast, uv = await asyncio.gather(self.client.forecast(), self.client.uv(), return_exceptions=True)
+        if isinstance(forecast, (SveitsiApiError, FmiParseError)):
+            _LOGGER.warning("Säätietoa ei saatu Ilmatieteen laitokselta: %s", forecast)
+        elif isinstance(forecast, BaseException):
+            raise forecast
+        else:
+            self._forecast = forecast
+        if isinstance(uv, (SveitsiApiError, FmiParseError)):
+            _LOGGER.debug("UV-indeksiä ei saatu Ilmatieteen laitokselta: %s", uv)
+            self._uv = None
+        elif isinstance(uv, BaseException):
+            raise uv
+        else:
+            self._uv = uv
         try:
             self._snow = await self.client.snow()
         except (SveitsiApiError, FmiParseError) as err:
@@ -94,4 +113,4 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             raise UpdateFailed(str(err)) from err
         await self._refresh_schedule()
         await self._refresh_weather()
-        return SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow, self._news)
+        return SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow, self._news, self._uv)
