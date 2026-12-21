@@ -1,2 +1,4 @@
 pytest-homeassistant-custom-component
 beautifulsoup4>=4.12.0
+# habluetooth 10 (21.12.2026) poisti recover_adapter-funktion, jota testikirjaston bluetooth-fixture paikkaa.
+habluetooth<10
