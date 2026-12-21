@@ -542,8 +542,8 @@ class SveitsiRinteetCard extends HTMLElement {
       <ha-card>
         <div class="header${uvInfo(s.weather) && this._config.show_weather ? " has-uv" : ""}">
           <div class="title"><ha-icon icon="mdi:ski"></ha-icon><span>${title}</span></div>
-          ${this._uvPill(s.weather, ids.weather, t)}
           ${this._weather(s.weather, ids.weather)}
+          ${this._uvPill(s.weather, ids.weather, t)}
           <div class="side"><div class="badge ${badge.cls}" data-entity="${esc(ids.open_now)}"><ha-icon icon="${badge.icon}"></ha-icon>${badge.text}</div></div>
           <svg class="wave" viewBox="0 0 400 24" preserveAspectRatio="none"><path d="M0 24 L0 14 Q100 2 200 12 T400 8 L400 24 Z"></path></svg>
         </div>
