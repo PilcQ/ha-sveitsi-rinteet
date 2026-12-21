@@ -45,6 +45,7 @@ async def async_get_config_entry_diagnostics(
             "precipitation_probability": weather.precipitation_probability,
             "forecast_time": weather.time.isoformat(),
             "forecast_hours": len(data.forecast),
+            "uv_index": data.uv_index,
         }
         if weather
         else None,

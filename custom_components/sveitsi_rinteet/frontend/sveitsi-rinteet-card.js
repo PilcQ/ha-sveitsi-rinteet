@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.6.1";
+const CARD_VERSION = "0.7.0";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -78,6 +78,13 @@ const TEXTS = {
     wind_gust: "Tuuli (puuska)",
     precipitation: "Sade",
     precipitation_info: "Sateen suurin todennäköisyys aukioloaikana",
+    uv: "UV-indeksi",
+    uv_moderate: "kohtalainen",
+    uv_high: "voimakas",
+    uv_very_high: "hyvin voimakas",
+    uv_moderate_tip: "Suojakerroin suositeltava",
+    uv_high_tip: "Suojaudu auringolta",
+    uv_very_high_tip: "Vältä keskipäivän aurinkoa",
     snow: "Luonnonlunta",
     snow_info: "Luonnonlumi sääasemalla {s}, ei rinteiden lumi",
     picker_name: "Sveitsin rinteet",
@@ -123,6 +130,13 @@ const TEXTS = {
     wind_gust: "Wind (gust)",
     precipitation: "Rain/snow",
     precipitation_info: "Highest chance of precipitation during opening hours",
+    uv: "UV index",
+    uv_moderate: "moderate",
+    uv_high: "high",
+    uv_very_high: "very high",
+    uv_moderate_tip: "Sunscreen recommended",
+    uv_high_tip: "Protect yourself from the sun",
+    uv_very_high_tip: "Avoid the midday sun",
     snow: "Natural snow",
     snow_info: "Natural snow at weather station {s}, not on the slopes",
     picker_name: "Sveitsi slopes",
@@ -143,6 +157,19 @@ const ICONS = {
   unknown: "mdi:help",
   tomorrow: "mdi:calendar-arrow-right",
 };
+
+// UV-indeksi näytetään vasta arvosta 3 alkaen. Taso → [raja, värin ja tekstien avain].
+const UV_LEVELS = [[8, "very_high"], [6, "high"], [3, "moderate"]];
+
+/** Lämpötila-anturin UV-indeksi ja sen taso, tai null kun UV on alle 3 tai tieto puuttuu. */
+function uvInfo(st) {
+  if (!st || ["unknown", "unavailable"].includes(st.state)) return null;
+  const raw = st.attributes && st.attributes.uv_index;
+  const value = typeof raw === "number" || (typeof raw === "string" && raw !== "") ? Math.round(Number(raw)) : NaN;
+  if (!Number.isFinite(value)) return null;
+  const level = UV_LEVELS.find(([min]) => value >= min);
+  return level ? { value, level: level[1] } : null;
+}
 
 function lang(hass) {
   const language = (hass && hass.language) || "fi";
@@ -394,6 +421,15 @@ class SveitsiRinteetCard extends HTMLElement {
     return `<div class="week" aria-label="${esc(t.week)}">${wx}${days}</div>`;
   }
 
+  _uvPill(st, id, t) {
+    const uv = this._config.show_weather && uvInfo(st);
+    if (!uv) return "";
+    return `
+      <div class="uv ${uv.level}" data-entity="${esc(id)}" title="${esc(`${t.uv}: ${uv.value} (${t[`uv_${uv.level}`]})`)}">
+        <ha-icon icon="mdi:sun-wireless"></ha-icon><span>UV ${uv.value}</span>
+      </div>`;
+  }
+
   _weather(st, id) {
     if (!this._config.show_weather || !st || ["unknown", "unavailable"].includes(st.state)) return "";
     const value = Number(st.state);
@@ -458,9 +494,13 @@ class SveitsiRinteetCard extends HTMLElement {
       tile("mdi:snowflake", `${num(Number(s.snow.state))}<small> ${esc(s.snow.attributes.unit_of_measurement || "cm")}</small>`, t.snow, ids.snow,
         fmt(t.snow_info, { s: s.snow.attributes.station || "" }));
     }
-    if (!tiles.length) return "";
+    const uv = uvInfo(s.weather);
+    if (!tiles.length && !uv) return "";
     const heading = before ? fmt(next.heading, { t: clockText(next.iso) }) : t.weather_now;
-    return `<div class="section-title">${heading}</div><div class="conds">${tiles.join("")}</div>`;
+    const uvNote = uv
+      ? `<div class="uv-note ${uv.level}" data-entity="${esc(ids.weather)}"><ha-icon icon="mdi:sun-wireless"></ha-icon><span>${t.uv}: ${uv.value} (${t[`uv_${uv.level}`]}) · ${t[`uv_${uv.level}_tip`]}</span></div>`
+      : "";
+    return `<div class="section-title">${heading}</div>${tiles.length ? `<div class="conds">${tiles.join("")}</div>` : ""}${uvNote}`;
   }
 
   _badge(openNow, today, t) {
@@ -500,8 +540,9 @@ class SveitsiRinteetCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
-        <div class="header">
+        <div class="header${uvInfo(s.weather) && this._config.show_weather ? " has-uv" : ""}">
           <div class="title"><ha-icon icon="mdi:ski"></ha-icon><span>${title}</span></div>
+          ${this._uvPill(s.weather, ids.weather, t)}
           ${this._weather(s.weather, ids.weather)}
           <div class="side"><div class="badge ${badge.cls}" data-entity="${esc(ids.open_now)}"><ha-icon icon="${badge.icon}"></ha-icon>${badge.text}</div></div>
           <svg class="wave" viewBox="0 0 400 24" preserveAspectRatio="none"><path d="M0 24 L0 14 Q100 2 200 12 T400 8 L400 24 Z"></path></svg>
@@ -548,6 +589,18 @@ const STYLE = `
   .weather ha-icon { --mdc-icon-size: 26px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.25)); }
   .weather .temp { font-size: 1.3em; font-weight: 600; letter-spacing: -0.01em; }
   .weather .unit { font-size: 0.6em; font-weight: 500; opacity: 0.85; margin-left: 2px; vertical-align: top; }
+  .uv {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap;
+    padding: 3px 9px 3px 7px; border-radius: 999px; font-size: 0.85em; font-weight: 700;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.18);
+  }
+  .uv ha-icon { --mdc-icon-size: 18px; }
+  .uv.moderate { background: #fff3c4; color: #4a3500; }
+  .uv.moderate ha-icon { color: #f29900; }
+  .uv.high { background: #ff9800; color: #2e1600; }
+  .uv.high ha-icon { color: #5c2b00; }
+  .uv.very_high { background: #d32f2f; color: #fff; }
+  .uv.very_high ha-icon { color: #ffe082; }
   .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title ha-icon { --mdc-icon-size: 26px; color: #ffd54f; }
   .side { flex: 1 1 0; display: flex; justify-content: flex-end; min-width: 0; }
@@ -645,6 +698,15 @@ const STYLE = `
   .cond-value { margin-top: 2px; font-size: 1.02em; font-weight: 600; line-height: 1.3; color: var(--primary-text-color); }
   .cond-value small { font-size: 0.78em; font-weight: 500; color: var(--secondary-text-color); }
   .cond-label { font-size: 0.7em; line-height: 1.3; color: var(--secondary-text-color); }
+  .uv-note {
+    display: flex; align-items: center; gap: 5px; margin-top: 8px; padding: 0 2px; cursor: pointer;
+    font-size: 0.74em; line-height: 1.35; color: var(--secondary-text-color);
+  }
+  .uv-note span { min-width: 0; }
+  .uv-note ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; }
+  .uv-note.moderate ha-icon { color: #f29900; }
+  .uv-note.high ha-icon { color: #ef6c00; }
+  .uv-note.very_high ha-icon { color: #d32f2f; }
   .footer { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; margin-top: 12px; font-size: 0.75em; color: var(--secondary-text-color); }
   .footer a { color: inherit; text-decoration: none; }
   .missing { padding: 16px; color: var(--secondary-text-color); }
@@ -656,6 +718,23 @@ const STYLE = `
     .weather ha-icon { --mdc-icon-size: 22px; }
     .weather .temp { font-size: 1.1em; }
     .badge { font-size: 0.8em; padding: 4px 9px; }
+    .uv { font-size: 0.8em; padding: 3px 7px 3px 5px; gap: 3px; }
+    .uv ha-icon { --mdc-icon-size: 16px; }
+  }
+  @container (max-width: 370px) {
+    .header { gap: 5px; padding-left: 12px; padding-right: 10px; }
+    .weather { padding: 2px 5px; gap: 3px; }
+    .weather ha-icon { --mdc-icon-size: 20px; }
+    .badge { gap: 4px; padding: 4px 7px; }
+    .badge ha-icon { --mdc-icon-size: 14px; }
+  }
+  @container (max-width: 350px) {
+    .has-uv .title { font-size: 1.1em; }
+    .has-uv .title > ha-icon { display: none; }
+  }
+  @container (max-width: 330px) {
+    .has-uv .weather > ha-icon { display: none; }
+    .has-uv .badge > ha-icon { display: none; }
   }
   @container (max-width: 330px) {
     .title > ha-icon { display: none; }

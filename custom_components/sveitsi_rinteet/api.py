@@ -23,7 +23,7 @@ from .parser import (
     parse_slopes_page,
     parse_weekly_hours,
 )
-from .weather_fmi import Snow, Weather, forecast_url, parse_forecast, parse_snow, snow_url
+from .weather_fmi import Snow, Uv, Weather, forecast_url, parse_forecast, parse_snow, parse_uv, snow_url, uv_url
 
 
 class SveitsiApiError(Exception):
@@ -81,3 +81,7 @@ class SveitsiClient:
     async def snow(self) -> Snow | None:
         xml = await self._get(snow_url(dt_util.utcnow()))
         return await self._hass.async_add_executor_job(parse_snow, xml)
+
+    async def uv(self) -> Uv | None:
+        xml = await self._get(uv_url(dt_util.utcnow()))
+        return await self._hass.async_add_executor_job(parse_uv, xml)
