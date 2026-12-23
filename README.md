@@ -34,6 +34,8 @@ tuuli, sateen todennäköisyys ja Hyvinkään luonnonlumi.
 >
 > Lisätietoja: [sveitsi-rinteet-app](https://github.com/PilcQ/sveitsi-rinteet-app)
 
+> 🌐 **Esittely kuvien kanssa:** [mitä integraatio tekee ja miten saat sen käyttöön](https://www.kulppalabs.fi/home-assistant/sveitsin-rinteet/) (Kulppa Labs)
+
 ## Asennus
 
 ### Marketplace (suositeltu, Home Assistant 2026.11 tai uudempi)
@@ -263,6 +265,8 @@ Julkaisuun liitetään aina `sveitsi_rinteet.zip` (Marketplace asentaa tästä j
 ja kortti erillisenä `sveitsi-rinteet-card.js`-tiedostona. Sama tapahtuu, jos julkaisu tehdään käsin GitHubissa.
 
 ## Tue kehitystä / Support
+
+Lisää integraatioita ja puhelinsovelluksia: [Kulppa Labs](https://www.kulppalabs.fi/home-assistant/).
 
 Viat ja toiveet / *Bugs and ideas:* [GitHub Issues](https://github.com/PilcQ/ha-sveitsi-rinteet/issues)
 
