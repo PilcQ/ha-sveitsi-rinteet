@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -66,14 +66,3 @@ class SveitsiEntity(CoordinatorEntity[SveitsiCoordinator]):
 
     def _hours(self, day: date) -> Hours | None:
         return self.coordinator.data.hours(day) if self.coordinator.data else None
-
-
-def as_datetime(day: date, hours: Hours) -> tuple[datetime | None, datetime | None]:
-    if not hours.is_open_day:
-        return None, None
-    tz = dt_util.get_default_time_zone()
-    opens = datetime.combine(day, hours.opens, tz)
-    closes = datetime.combine(day, hours.closes, tz)
-    if closes <= opens:  # esim. 10-00: suljetaan seuraavan vuorokauden puolella
-        closes = datetime.combine(day + timedelta(days=1), hours.closes, tz)
-    return opens, closes

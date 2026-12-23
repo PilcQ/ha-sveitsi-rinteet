@@ -64,3 +64,42 @@ async def test_words(hass: HomeAssistant, title: str, expected: int) -> None:
     _news(hass, title, "2026-12-16T08:38:38+02:00")
     await hass.async_block_till_done()
     assert len(events) == expected
+
+
+SLOPE_PATH = PATH.with_name("uusi_rinne.yaml")
+LIFTS, SLOPES = "sensor.sveitsi_hissit", "sensor.sveitsi_rinteet"
+
+
+def test_slope_blueprint_valid() -> None:
+    blueprint = Blueprint(load_yaml_dict(SLOPE_PATH), expected_domain="automation", schema=AUTOMATION_BLUEPRINT_SCHEMA)
+    assert set(blueprint.inputs) == {"notify_device", "slopes_sensor", "lifts_sensor"}
+
+
+async def test_notifies_only_new_slopes_and_lifts(hass: HomeAssistant) -> None:
+    raw = load_yaml_dict(SLOPE_PATH)
+    raw.pop("blueprint")
+    config = substitute(raw, {"notify_device": "abc", "slopes_sensor": SLOPES, "lifts_sensor": LIFTS})
+    notify = config["actions"][0]
+    config["actions"] = [{"event": "notified", "event_data": {"title": notify["title"], "message": notify["message"]}}]
+    events = async_capture_events(hass, "notified")
+
+    async def put(entity: str, total: int, state: str, change: int | None = None) -> None:
+        hass.states.async_set(entity, state, {"total": total, "change": change})
+        await hass.async_block_till_done()
+
+    await put(LIFTS, 5, "2")
+    await put(SLOPES, 10, "2")
+    assert await async_setup_component(hass, "automation", {"automation": config})
+    await hass.async_block_till_done()
+
+    await put(SLOPES, 10, "unavailable")
+    await put(SLOPES, 10, "3", 1)  # katkon jälkeen edellistä määrää ei tiedetä
+    await put(SLOPES, 10, "0", -2)
+    await put(SLOPES, 10, "2", 0)  # samat rinteet avattiin uudelleen
+    assert events == []
+
+    await put(SLOPES, 10, "3", 1)
+    assert events[0].data == {"title": "Sveitsissä avattiin uusi rinne", "message": "Nyt auki 2/5 hissiä ja 3/10 rinnettä."}
+    await put(LIFTS, 5, "3")  # vertailupäivää ei vielä ole
+    assert events[1].data["title"] == "Sveitsissä avattiin uusi hissi"
+    assert len(events) == 2

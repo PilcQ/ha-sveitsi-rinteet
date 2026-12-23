@@ -73,9 +73,9 @@ Entiteettien id:t ovat samat Home Assistantin kielestä riippumatta.
 
 | Entiteetti | Tila | Attribuutit |
 |---|---|---|
-| `sensor.sveitsi_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`) |
-| `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`) |
-| `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää, jokaisella päivällä `weather`: `condition`, `description`, `temperature`, `temp_min`, `temp_max`) |
+| `sensor.sveitsi_hissit` | avoimien hissien määrä, esim. `2` | `total` (5), `text` (`2/5`), `change` (muutos edelliseen aukiolopäivään, esim. `1`, tai `null`), `change_since` (vertailupäivä) |
+| `sensor.sveitsi_rinteet` | avoimien rinteiden määrä, esim. `2` | `total` (10), `text` (`2/10`), `change`, `change_since` |
+| `sensor.sveitsi_aukiolo_tanaan` | `16–20` tai `Suljettu` | `open`, `opens`, `closes`, `note` (esim. `Jouluaatto`), `source`, `link`, `week` (7 päivää, jokaisella päivällä `weather`: `condition`, `description`, `temperature`, `temp_min`, `temp_max`, ja `hourly`: sama aukioloaika tunneittain) |
 | `sensor.sveitsi_aukiolo_huomenna` | `10–18` tai `Suljettu` | kuten yllä, ilman `week` |
 | `sensor.sveitsi_lampotila` | lämpötila (°C) rinteiden kohdalla, esim. `-5.2` | `condition` (esim. `snowy`), `description` (esim. `Heikkoa lumisadetta`), `symbol`, `forecast_time`, `uv_index` (UV-indeksi kokonaislukuna Helsinki Kumpulan mittauksesta, tai `null`), `forecast` (seuraavat 24 tuntia, ei tallennu historiaan) |
 | `sensor.sveitsi_tuntuu_kuin` | kuluvan tunnin "tuntuu kuin" -lämpötila (°C) | |
@@ -102,10 +102,11 @@ Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**.
 - lämpötilan ja sääkuvakkeen (aurinko, pilvi, lumisade, räntä…) otsikkopalkissa
 - UV-indeksin otsikkopalkissa ja *Sää nyt* -osiossa, kun se on vähintään 3 (keltainen 3–5, oranssi 6–7,
   punainen 8+). Talvella ja illalla UV ei näy.
-- avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10)
+- avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10) ja muutoksen edelliseen aukiolopäivään (esim. *+1 eilisestä*)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä, ja jokaisen päivän yllä sääkuvake ja
   keskilämpötila aukioloajalta (suljettuna päivänä klo 10–18) Ilmatieteen laitoksen ennusteesta
+- päivän sään tunneittain, kun napautat viikkonäkymän päivää: kuvake, lämpötila ja sateen todennäköisyys
 - tuntuu kuin, tuuli ja puuska, sade ja luonnonlumi. Aukioloaikana näkyy kuluvan tunnin sää (*Sää nyt*),
   muulloin seuraavan avaamishetken (*Sää tänään klo 16* tai *Sää huomenna klo 10*). Sade on suurin todennäköisyys
   aukioloaikana.
@@ -142,6 +143,18 @@ Tuo blueprint, valitse **Luo automaatio**, valitse puhelin ja tallenna. Kohtaan 
 valikosta (⋮) kohdasta **Suorita toiminnot**. Jos Home Assistant on sammuksissa, kun tiedote julkaistaan, siitä ei tule ilmoitusta.
 
 Blueprint: [`uusi_tiedote.yaml`](blueprints/automation/sveitsi_rinteet/uusi_tiedote.yaml)
+
+## Ilmoitus uudesta rinteestä tai hissistä
+
+Tämä blueprint lähettää puhelimeen ilmoituksen, kun Sveitsissä avataan uusi rinne tai hissi, esimerkiksi
+*Sveitsissä avattiin uusi rinne: Nyt auki 5/5 hissiä ja 5/10 rinnettä.* Samojen rinteiden avaamisesta uudelleen ei ilmoiteta.
+Tarvitset integraation version 0.8.0 tai uudemman.
+
+[![Tuo blueprint Home Assistantiin](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-sveitsi-rinteet%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsveitsi_rinteet%2Fuusi_rinne.yaml)
+
+Tuo blueprint, valitse **Luo automaatio**, valitse puhelin ja tallenna.
+
+Blueprint: [`uusi_rinne.yaml`](blueprints/automation/sveitsi_rinteet/uusi_rinne.yaml)
 
 ## Muut korttiesimerkit
 
@@ -247,6 +260,7 @@ weather station about 5 km away and does not describe the slopes. Slope data is 
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
 The latest news headline is a sensor too, with a [blueprint](#ilmoitus-uudesta-tiedotteesta) that notifies your phone.
+Another [blueprint](#ilmoitus-uudesta-rinteestä-tai-hissistä) notifies you when a new slope or lift opens.
 
 The same view is also available as a free phone web app without Home Assistant: open
 [pilcq.github.io/sveitsi-rinteet-app/](https://pilcq.github.io/sveitsi-rinteet-app/) and add it to your home screen

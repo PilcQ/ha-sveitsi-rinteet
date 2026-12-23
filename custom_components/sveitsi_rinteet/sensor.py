@@ -24,8 +24,9 @@ from homeassistant.helpers.sun import is_up
 from homeassistant.util import dt as dt_util
 
 from . import SveitsiConfigEntry
-from .coordinator import SveitsiCoordinator
-from .entity import SveitsiEntity, as_datetime
+from .coordinator import SveitsiCoordinator, opening_times
+from .entity import SveitsiEntity
+from .history import KEYS
 from .parser import Counter
 from .weather_fmi import ATTRIBUTION, FORECAST_HOURS, ICONS, STATION_NAME, Weather, day_summary
 
@@ -67,6 +68,14 @@ FORECAST_SENSORS = (
         suggested_display_precision=0,
     ),
 )
+
+NIGHT = {"sunny": "clear-night", "partlycloudy": "partlycloudy-night"}
+
+
+def _condition_at(hass: HomeAssistant, hour: Weather) -> str | None:
+    """Tunnin sääolosuhde. Pimeällä selkeä ja puolipilvinen saavat yökuvakkeen."""
+    condition = hour.condition
+    return NIGHT[condition] if condition in NIGHT and not is_up(hass, hour.time) else condition
 
 
 async def async_setup_entry(
@@ -115,7 +124,15 @@ class CounterSensor(SveitsiEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         counter = self._counter()
-        return {"total": counter.total, "text": counter.text} if counter else {}
+        if not counter:
+            return {}
+        attrs: dict[str, Any] = {"total": counter.total, "text": counter.text}
+        if self._key in KEYS:
+            change = self.coordinator.data.change(self._key)
+            # Muutos edelliseen aukiolopäivään, jotta suljettu päivä ei näy hissien katoamisena.
+            attrs["change"] = change[0] if change else None
+            attrs["change_since"] = change[1].isoformat() if change else None
+        return attrs
 
 
 class HoursSensor(SveitsiEntity, SensorEntity):
@@ -144,7 +161,7 @@ class HoursSensor(SveitsiEntity, SensorEntity):
         attrs: dict[str, Any] = {"date": day.isoformat(), "open": None, "opens": None, "closes": None,
                                  "source": None, "note": None, "link": None}
         if hours:
-            opens, closes = as_datetime(day, hours)
+            opens, closes = opening_times(day, hours)
             attrs.update(
                 open=hours.is_open_day,
                 opens=opens.isoformat() if opens else None,
@@ -160,23 +177,36 @@ class HoursSensor(SveitsiEntity, SensorEntity):
             for i in range(7):
                 d = day + timedelta(days=i)
                 h = self._hours(d)
-                start, end = as_datetime(d, h) if h else (None, None)
+                start, end = opening_times(d, h) if h else (None, None)
                 if not start or not end:
                     start, end = (datetime.combine(d, t, tz) for t in DAYTIME)
                 summary = day_summary(forecast, start, end)
                 if summary is None and i == 0:
                     # Tämän päivän aukiolo on jo ohi: näytetään loppuillan sää.
-                    summary = day_summary(forecast, dt_util.now(), datetime.combine(d + timedelta(days=1), time(0), tz))
+                    start, end = dt_util.now(), datetime.combine(d + timedelta(days=1), time(0), tz)
+                    summary = day_summary(forecast, start, end)
                 week.append(
                     {"date": d.isoformat(), "weekday": WEEKDAY_NAMES[d.weekday()],
                      "hours": h.text() if h else None, "note": h.note if h else None,
-                     "weather": summary}
+                     "weather": summary, "hourly": self._hourly(forecast, start, end)}
                 )
             attrs["week"] = week
         return attrs
 
+    def _hourly(self, forecast: list[Weather], start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Päivän tuntiennuste kortille samalta väliltä kuin päivän yhteenveto."""
+        return [
+            {
+                "time": hour.time.isoformat(),
+                "condition": _condition_at(self.hass, hour),
+                "temperature": round(hour.temperature, 1),
+                "precipitation_probability": hour.precipitation_probability,
+            }
+            for hour in forecast
+            if start <= hour.time < end
+        ]
 
-NIGHT = {"sunny": "clear-night", "partlycloudy": "partlycloudy-night"}
+
 NIGHT_ICONS = {"clear-night": ICONS["clear-night"], "partlycloudy-night": "mdi:weather-night-partly-cloudy"}
 
 
