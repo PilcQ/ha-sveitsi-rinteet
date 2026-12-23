@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.8.0";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -63,6 +63,12 @@ const TEXTS = {
     news: "Tiedote",
     week: "Viikko",
     closed_short: "kiinni",
+    since_yesterday: "eilisestä",
+    since_day: "{d} jälkeen",
+    change_info: "Muutos edelliseen aukiolopäivään ({d})",
+    hourly: "Näytä sää tunneittain",
+    hourly_open: "klo {h}",
+    hourly_rain: "Sateen todennäköisyys",
     updated: "Päivitetty {d} sitten",
     just_now: "Päivitetty juuri nyt",
     missing: "Sveitsin rinteet -integraatiota ei löytynyt. Lisää se kohdassa Asetukset → Laitteet ja palvelut.",
@@ -115,6 +121,12 @@ const TEXTS = {
     news: "News",
     week: "Week",
     closed_short: "closed",
+    since_yesterday: "vs. yesterday",
+    since_day: "vs. {d}",
+    change_info: "Change from the previous open day ({d})",
+    hourly: "Show hourly weather",
+    hourly_open: "{h}",
+    hourly_rain: "Chance of precipitation",
     updated: "Updated {d} ago",
     just_now: "Updated just now",
     missing: "Sveitsi slopes integration not found. Add it under Settings → Devices & services.",
@@ -375,7 +387,20 @@ class SveitsiRinteetCard extends HTMLElement {
       </div>`;
   }
 
-  _counter(name, label, icon, st) {
+  // Muutos edelliseen aukiolopäivään. Suljettuna päivänä ja muuttumattomana sitä ei näytetä.
+  _change(st, today, l, t) {
+    const { change, change_since: since } = st.attributes;
+    const date = today && today.attributes.date;
+    if (!change || !since || !date || today.attributes.open !== true) return "";
+    const days = Math.round((Date.parse(date) - Date.parse(since)) / 86400000);
+    const label = dayLabel(since, l);
+    return `
+      <div class="change ${change > 0 ? "up" : "down"}" title="${esc(fmt(t.change_info, { d: label }))}">
+        <b>${change > 0 ? "+" : "−"}${Math.abs(change)}</b><span>${days === 1 ? t.since_yesterday : fmt(t.since_day, { d: label })}</span>
+      </div>`;
+  }
+
+  _counter(name, label, icon, st, today, l, t) {
     const ok = st && !["unknown", "unavailable"].includes(st.state);
     const open = ok ? Number(st.state) : 0;
     const total = ok && st.attributes.total ? Number(st.attributes.total) : null;
@@ -385,7 +410,10 @@ class SveitsiRinteetCard extends HTMLElement {
     return `
       <div class="counter" data-entity="${esc(st ? st.entity_id : "")}">
         <div class="counter-head"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></div>
-        <div class="counter-value">${ok ? open : "–"}<span class="of">${total ? ` / ${total}` : ""}</span></div>
+        <div class="counter-line">
+          <div class="counter-value">${ok ? open : "–"}<span class="of">${total ? ` / ${total}` : ""}</span></div>
+          ${ok ? this._change(st, today, l, t) : ""}
+        </div>
         <div class="segs">${segs}</div>
       </div>`;
   }
@@ -410,15 +438,49 @@ class SveitsiRinteetCard extends HTMLElement {
         const closed = !d.hours || d.hours.toLowerCase().startsWith("suljettu");
         const [, m, dd] = (d.date || "").split("-").map(Number);
         const wd = dayLabel(d.date, l).split(" ")[0];
+        const hourly = showWx && d.hourly && d.hourly.length > 0;
+        const selected = hourly && d.date === this._day;
+        const button = hourly
+          ? ` role="button" tabindex="0" data-day="${esc(d.date)}" aria-expanded="${selected}" title="${esc([d.note, t.hourly].filter(Boolean).join(" · "))}"`
+          : ` title="${esc(d.note || "")}"`;
         return `
-          <div class="day${i === 0 ? " current" : ""}${closed ? " closed" : ""}${d.note ? " special" : ""}" title="${esc(d.note || "")}">
+          <div class="day${i === 0 ? " current" : ""}${closed ? " closed" : ""}${d.note ? " special" : ""}${selected ? " selected" : ""}"${button}>
             <span class="wd">${esc(wd)}</span>
             <span class="dd">${dd}.${m}.</span>
             <span class="hh">${closed ? t.closed_short : esc(d.hours)}</span>
+            ${hourly ? `<ha-icon class="more" icon="${selected ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon>` : ""}
           </div>`;
       })
       .join("");
-    return `<div class="week" aria-label="${esc(t.week)}">${wx}${days}</div>`;
+    return `<div class="week" aria-label="${esc(t.week)}">${wx}${days}</div>${showWx ? this._hourly(week.find((d) => d.date === this._day), l, t) : ""}`;
+  }
+
+  // Valitun päivän sää tunneittain aukioloajalta (suljettuna päivänä klo 10–18).
+  _hourly(d, l, t) {
+    if (!d || !d.hourly || !d.hourly.length) return "";
+    const closed = !d.hours || d.hours.toLowerCase().startsWith("suljettu");
+    const heading = [`${dayLabel(d.date, l)} ${closed ? t.closed_short : fmt(t.hourly_open, { h: d.hours })}`, d.note].filter(Boolean).join(" · ");
+    const hours = d.hourly
+      .map((h) => {
+        const temp = Math.round(h.temperature);
+        const rain = typeof h.precipitation_probability === "number" ? Math.round(h.precipitation_probability) : null;
+        return `
+          <div class="hour">
+            <span class="hour-time">${clockText(h.time)}</span>
+            <ha-icon icon="${esc(WEATHER_ICONS[h.condition] || "mdi:thermometer")}"></ha-icon>
+            <span class="hour-temp${temp < 0 ? " frost" : ""}">${String(temp === 0 ? 0 : temp).replace("-", "−")}°</span>
+            <span class="hour-rain${rain >= 50 ? " wet" : ""}" title="${t.hourly_rain}">${rain === null ? "" : `${rain}%`}</span>
+          </div>`;
+      })
+      .join("");
+    return `<div class="hourly"><div class="hourly-title">${esc(heading)}</div><div class="hours">${hours}</div></div>`;
+  }
+
+  _toggleDay(date) {
+    this._day = this._day === date ? null : date;
+    this._render();
+    const day = this.shadowRoot.querySelector(`[data-day="${date}"]`);
+    if (day) day.focus({ preventScroll: true });
   }
 
   _uvPill(st, id, t) {
@@ -548,7 +610,7 @@ class SveitsiRinteetCard extends HTMLElement {
           <svg class="wave" viewBox="0 0 400 24" preserveAspectRatio="none"><path d="M0 24 L0 14 Q100 2 200 12 T400 8 L400 24 Z"></path></svg>
         </div>
         <div class="body">
-          ${this._config.show_counters ? `<div class="counters">${this._counter("lifts", t.lifts, "mdi:gondola", s.lifts)}${this._counter("slopes", t.slopes, "mdi:ski", s.slopes)}</div>` : ""}
+          ${this._config.show_counters ? `<div class="counters">${this._counter("lifts", t.lifts, "mdi:gondola", s.lifts, s.today, l, t)}${this._counter("slopes", t.slopes, "mdi:ski", s.slopes, s.today, l, t)}</div>` : ""}
           ${this._dayRow("today", t.today, s.today, this._todayStatus(s.today, t), l, t)}
           ${this._dayRow("tomorrow", t.tomorrow, s.tomorrow, this._tomorrowStatus(s.tomorrow, t), l, t)}
           ${this._config.show_week ? this._week(s.today, l, t) : ""}
@@ -560,6 +622,14 @@ class SveitsiRinteetCard extends HTMLElement {
         </div>
       </ha-card>`;
 
+    this.shadowRoot.querySelectorAll("[data-day]").forEach((el) => {
+      el.addEventListener("click", () => this._toggleDay(el.dataset.day));
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        this._toggleDay(el.dataset.day);
+      });
+    });
     this.shadowRoot.querySelectorAll("[data-entity]").forEach((el) => {
       if (!el.dataset.entity) return;
       el.addEventListener("click", (e) => {
@@ -625,6 +695,13 @@ const STYLE = `
   .counter-head { display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 0.85em; font-weight: 500; }
   .counter-head ha-icon { color: #1e88e5; --mdc-icon-size: 18px; }
   .counter-value { font-size: 1.7em; font-weight: 700; line-height: 1.2; margin-top: 2px; color: var(--primary-text-color); }
+  .counter-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .counter-value { white-space: nowrap; }
+  .change { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.15; text-align: right; }
+  .change b { font-size: 0.95em; }
+  .change span { font-size: 0.68em; color: var(--secondary-text-color); }
+  .change.up b { color: #1fa65a; }
+  .change.down b { color: #e53935; }
   .counter-value .of { font-size: 0.55em; font-weight: 500; color: var(--secondary-text-color); }
   .segs { display: flex; gap: 3px; margin-top: 6px; }
   .seg { flex: 1; height: 6px; border-radius: 3px; background: var(--divider-color, rgba(127,127,127,0.25)); }
@@ -688,6 +765,20 @@ const STYLE = `
   .day.special::after {
     content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f39c12;
   }
+  .day[data-day] { cursor: pointer; padding-bottom: 1px; }
+  .day[data-day]:focus-visible { outline: 2px solid var(--primary-color, #1e88e5); outline-offset: 1px; }
+  .day .more { --mdc-icon-size: 14px; height: 12px; align-items: center; color: var(--secondary-text-color); }
+  .day.selected { background: rgba(30,136,229,0.16); }
+  .hourly { margin-top: 6px; padding: 8px 6px 6px; border-radius: 12px; background: rgba(30,136,229,0.1); }
+  .hourly-title { padding: 0 4px 4px; font-size: 0.8em; font-weight: 600; color: var(--primary-text-color); }
+  .hourly-title::first-letter { text-transform: uppercase; }
+  .hours { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .hour { flex: 1 0 25px; display: flex; flex-direction: column; align-items: center; line-height: 1.3; font-size: 0.74em; color: var(--primary-text-color); }
+  .hour ha-icon { --mdc-icon-size: 19px; color: #1e88e5; }
+  .hour-time, .hour-rain { font-size: 0.9em; color: var(--secondary-text-color); }
+  .hour-temp { font-weight: 600; }
+  .hour-temp.frost, .hour-rain.wet { color: var(--primary-color, #1e88e5); }
+  .hour-rain.wet { font-weight: 700; }
   .conds { display: flex; padding: 8px 2px; border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
   .cond {
     flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: 0 4px; cursor: pointer; white-space: nowrap;
@@ -740,6 +831,7 @@ const STYLE = `
     .title > ha-icon { display: none; }
     .day .hh { font-size: 0.64em; }
     .wx ha-icon { --mdc-icon-size: 18px; }
+    .hour-time, .hour-rain { font-size: 0.82em; }
     .cond { padding: 0 2px; }
     .cond-value { font-size: 0.92em; }
     .cond-label { font-size: 0.64em; }

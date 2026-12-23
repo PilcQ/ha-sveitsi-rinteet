@@ -10,7 +10,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import SveitsiConfigEntry
-from .entity import SveitsiEntity, as_datetime
+from .coordinator import SveitsiCoordinator, opening_times
+from .entity import SveitsiEntity
 
 # Koordinaattori hakee tiedot kaikille entiteeteille.
 PARALLEL_UPDATES = 0
@@ -33,7 +34,7 @@ class OpenNowSensor(SveitsiEntity, BinarySensorEntity):
         hours = self._hours(now.date())
         if hours is None:
             return None
-        opens, closes = as_datetime(now.date(), hours)
+        opens, closes = opening_times(now.date(), hours)
         return opens is not None and opens <= now < closes
 
     @property

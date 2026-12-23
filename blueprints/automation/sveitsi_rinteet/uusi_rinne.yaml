@@ -1,0 +1,78 @@
+blueprint:
+  name: Sveitsin rinteet – ilmoitus, kun uusi rinne tai hissi avataan
+  description: >-
+    Lähettää puhelimeen ilmoituksen, kun Hyvinkään Sveitsissä avataan uusi rinne tai hissi.
+    Aamun avaamisesta tai saman hissin uudelleen avaamisesta ei tule ilmoitusta.
+    Tilanne haetaan 15 minuutin välein.
+
+
+    Sends a phone notification when Sveitsi ski centre in Hyvinkää, Finland,
+    opens a new slope or lift.
+  domain: automation
+  author: PilcQ
+  source_url: https://github.com/PilcQ/ha-sveitsi-rinteet/blob/main/blueprints/automation/sveitsi_rinteet/uusi_rinne.yaml
+  homeassistant:
+    min_version: "2024.12.0"
+  input:
+    notify_device:
+      name: Puhelin / Phone
+      description: Laite, jossa on Home Assistant -sovellus.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    slopes_sensor:
+      name: Rinteet / Slopes
+      description: Sveitsin rinteet -integraation sensori "Avoimet rinteet".
+      default: sensor.sveitsi_rinteet
+      selector:
+        entity:
+          filter:
+            - integration: sveitsi_rinteet
+              domain: sensor
+    lifts_sensor:
+      name: Hissit / Lifts
+      description: Sveitsin rinteet -integraation sensori "Avoimet hissit".
+      default: sensor.sveitsi_hissit
+      selector:
+        entity:
+          filter:
+            - integration: sveitsi_rinteet
+              domain: sensor
+
+mode: queued
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input lifts_sensor
+    id: lifts
+  - trigger: state
+    entity_id: !input slopes_sensor
+    id: slopes
+
+variables:
+  slopes_sensor: !input slopes_sensor
+  lifts_sensor: !input lifts_sensor
+
+conditions:
+  # Määrä kasvoi, ja se on suurempi kuin edellisenä aukiolopäivänä (change). Vertailu puuttuu heti asennuksen jälkeen.
+  - condition: template
+    value_template: >-
+      {% set old = trigger.from_state.state if trigger.from_state else none %}
+      {% set new = trigger.to_state.state if trigger.to_state else none %}
+      {% set change = trigger.to_state.attributes.get('change') if trigger.to_state else none %}
+      {{ is_number(old) and is_number(new) and new | int > old | int and (change is none or change > 0) }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "{{ 'Sveitsissä avattiin uusi rinne' if trigger.id == 'slopes' else 'Sveitsissä avattiin uusi hissi' }}"
+    message: >-
+      Nyt auki {{ states(lifts_sensor) }}/{{ state_attr(lifts_sensor, 'total') }} hissiä
+      ja {{ states(slopes_sensor) }}/{{ state_attr(slopes_sensor, 'total') }} rinnettä.
+    data:
+      url: https://sveitsinhiihtokeskus.fi/rinteet/
+      clickAction: https://sveitsinhiihtokeskus.fi/rinteet/
+      tag: sveitsi-rinteet

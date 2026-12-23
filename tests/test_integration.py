@@ -318,6 +318,43 @@ async def test_temperature_failure_is_optional(hass: HomeAssistant, aioclient_mo
     assert hass.states.get("sensor.sveitsi_hissit").state == "2"
 
 
+async def test_change_since_previous_open_day(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory, hass_storage) -> None:
+    """Muutos verrataan edelliseen aukiolopäivään, ja se säilyy uudelleenkäynnistyksen yli."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-14 17:00:00+02:00")  # auki 16–20
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    assert hass.states.get("sensor.sveitsi_rinteet").attributes["change"] is None
+    assert hass_storage[DOMAIN]["data"] == {"2026-12-14": {"lifts": 2, "slopes": 2}}
+
+    async def count(slopes: int, when: str):
+        freezer.move_to(when)
+        aioclient_mock.clear_requests()
+        _mock_all(aioclient_mock, SLOPES.replace("2/10", f"{slopes}/10"))
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        return hass.states.get("sensor.sveitsi_rinteet").attributes
+
+    # Sulkemisen jälkeen nollattu laskuri ei muutu vertailuluvuksi.
+    await count(0, "2026-12-14 21:00:00+02:00")
+    assert hass_storage[DOMAIN]["data"]["2026-12-14"]["slopes"] == 2
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    attrs = await count(3, "2026-12-15 17:00:00+02:00")
+    assert (attrs["change"], attrs["change_since"]) == (1, "2026-12-14")
+
+
+async def test_hourly_forecast_in_week(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    week = hass.states.get("sensor.sveitsi_aukiolo_tanaan").attributes["week"]
+    assert [h["precipitation_probability"] for h in week[0]["hourly"]] == [35.0, 20.0]
+    assert set(week[0]["hourly"][0]) == {"time", "condition", "temperature", "precipitation_probability"}
+    assert week[1]["hourly"] == []
+
+
 async def test_diagnostics(hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
     await hass.config.async_set_time_zone("Europe/Helsinki")
     freezer.move_to("2026-12-15 12:10:00+02:00")
