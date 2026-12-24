@@ -144,15 +144,18 @@ valikosta (⋮) kohdasta **Suorita toiminnot**. Jos Home Assistant on sammuksiss
 
 Blueprint: [`uusi_tiedote.yaml`](blueprints/automation/sveitsi_rinteet/uusi_tiedote.yaml)
 
-## Ilmoitus uudesta rinteestä tai hissistä
+<a id="ilmoitus-uudesta-rinteestä-tai-hissistä"></a>
 
-Tämä blueprint lähettää puhelimeen ilmoituksen, kun Sveitsissä avataan uusi rinne tai hissi, esimerkiksi
-*Sveitsissä avattiin uusi rinne: Nyt auki 5/5 hissiä ja 5/10 rinnettä.* Samojen rinteiden avaamisesta uudelleen ei ilmoiteta.
+## Ilmoitus rinteiden ja hissien muutoksista
+
+Tämä blueprint lähettää puhelimeen ilmoituksen, kun Sveitsissä avataan tai suljetaan rinteitä tai hissejä, esimerkiksi
+*Rinteitä auki 5/10 (+1)*. Illan sulkemisesta ja samojen rinteiden avaamisesta aamulla ei ilmoiteta.
 Tarvitset integraation version 0.8.0 tai uudemman.
 
 [![Tuo blueprint Home Assistantiin](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-sveitsi-rinteet%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsveitsi_rinteet%2Fuusi_rinne.yaml)
 
-Tuo blueprint, valitse **Luo automaatio**, valitse puhelin ja tallenna.
+Tuo blueprint, valitse **Luo automaatio**, valitse puhelin ja tallenna. Jos toit blueprintin ennen 24.12.2026, tuo se
+uudelleen samalla painikkeella, niin saat ilmoitukset myös sulkeutumisista.
 
 Blueprint: [`uusi_rinne.yaml`](blueprints/automation/sveitsi_rinteet/uusi_rinne.yaml)
 
@@ -260,7 +263,7 @@ weather station about 5 km away and does not describe the slopes. Slope data is 
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
 The latest news headline is a sensor too, with a [blueprint](#ilmoitus-uudesta-tiedotteesta) that notifies your phone.
-Another [blueprint](#ilmoitus-uudesta-rinteestä-tai-hissistä) notifies you when a new slope or lift opens.
+Another [blueprint](#ilmoitus-rinteiden-ja-hissien-muutoksista) notifies you when slopes or lifts open or close.
 
 The same view is also available as a free phone web app without Home Assistant: open
 [pilcq.github.io/sveitsi-rinteet-app/](https://pilcq.github.io/sveitsi-rinteet-app/) and add it to your home screen
