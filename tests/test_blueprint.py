@@ -68,17 +68,18 @@ async def test_words(hass: HomeAssistant, title: str, expected: int) -> None:
 
 SLOPE_PATH = PATH.with_name("uusi_rinne.yaml")
 LIFTS, SLOPES = "sensor.sveitsi_hissit", "sensor.sveitsi_rinteet"
+OPEN = "binary_sensor.sveitsi_auki_nyt"
 
 
 def test_slope_blueprint_valid() -> None:
     blueprint = Blueprint(load_yaml_dict(SLOPE_PATH), expected_domain="automation", schema=AUTOMATION_BLUEPRINT_SCHEMA)
-    assert set(blueprint.inputs) == {"notify_device", "slopes_sensor", "lifts_sensor"}
+    assert set(blueprint.inputs) == {"notify_device", "slopes_sensor", "lifts_sensor", "open_sensor"}
 
 
-async def test_notifies_only_new_slopes_and_lifts(hass: HomeAssistant) -> None:
+async def test_notifies_slope_and_lift_changes(hass: HomeAssistant) -> None:
     raw = load_yaml_dict(SLOPE_PATH)
     raw.pop("blueprint")
-    config = substitute(raw, {"notify_device": "abc", "slopes_sensor": SLOPES, "lifts_sensor": LIFTS})
+    config = substitute(raw, {"notify_device": "abc", "slopes_sensor": SLOPES, "lifts_sensor": LIFTS, "open_sensor": OPEN})
     notify = config["actions"][0]
     config["actions"] = [{"event": "notified", "event_data": {"title": notify["title"], "message": notify["message"]}}]
     events = async_capture_events(hass, "notified")
@@ -87,19 +88,34 @@ async def test_notifies_only_new_slopes_and_lifts(hass: HomeAssistant) -> None:
         hass.states.async_set(entity, state, {"total": total, "change": change})
         await hass.async_block_till_done()
 
+    hass.states.async_set(OPEN, "off")
     await put(LIFTS, 5, "2")
     await put(SLOPES, 10, "2")
     assert await async_setup_component(hass, "automation", {"automation": config})
     await hass.async_block_till_done()
 
+    # Suljettuna: katko, illan nollaus ja samojen rinteiden avaaminen eivät ilmoita.
     await put(SLOPES, 10, "unavailable")
-    await put(SLOPES, 10, "3", 1)  # katkon jälkeen edellistä määrää ei tiedetä
+    await put(SLOPES, 10, "2", 0)
     await put(SLOPES, 10, "0", -2)
-    await put(SLOPES, 10, "2", 0)  # samat rinteet avattiin uudelleen
+    await put(SLOPES, 10, "2", 0)
     assert events == []
+    await put(SLOPES, 10, "3", 1)  # uusi rinne kerrottiin ennen avaamista
+    assert events[0].data == {"title": "Rinteitä auki 3/10 (+1)", "message": "Hissejä auki 2/5."}
 
-    await put(SLOPES, 10, "3", 1)
-    assert events[0].data == {"title": "Sveitsissä avattiin uusi rinne", "message": "Nyt auki 2/5 hissiä ja 3/10 rinnettä."}
-    await put(LIFTS, 5, "3")  # vertailupäivää ei vielä ole
-    assert events[1].data["title"] == "Sveitsissä avattiin uusi hissi"
-    assert len(events) == 2
+    hass.states.async_set(OPEN, "on")
+    await put(LIFTS, 5, "1", -1)
+    assert events[1].data == {"title": "Hissejä auki 1/5 (−1)", "message": "Rinteitä auki 3/10."}
+    await put(LIFTS, 5, "2", 0)  # sama hissi avattiin uudelleen kesken päivän
+    assert events[2].data["title"] == "Hissejä auki 2/5 (+1)"
+    await put(LIFTS, 5, "2", 1)  # vain attribuutti muuttui
+    assert len(events) == 3
+
+    # Laskuri nousee nollasta vasta avaamisen jälkeen: verrataan edelliseen aukiolopäivään.
+    await put(LIFTS, 5, "0", -2)
+    assert len(events) == 4
+    await put(LIFTS, 5, "2", 0)
+    assert len(events) == 4
+    await put(LIFTS, 5, "0", -2)
+    await put(LIFTS, 5, "3", 1)
+    assert events[-1].data["title"] == "Hissejä auki 3/5 (+1)"
