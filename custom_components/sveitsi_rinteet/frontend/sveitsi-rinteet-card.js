@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -838,7 +838,8 @@ const STYLE = `
   }
 `;
 
-if (!customElements.get("sveitsi-rinteet-card")) {
+const registerCard = () => {
+  if (customElements.get("sveitsi-rinteet-card")) return;
   customElements.define("sveitsi-rinteet-card", SveitsiRinteetCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
@@ -849,4 +850,12 @@ if (!customElements.get("sveitsi-rinteet-card")) {
     documentationURL: "https://github.com/PilcQ/ha-sveitsi-rinteet#kojelautakortti",
   });
   console.info(`%c SVEITSI-RINTEET-CARD %c ${CARD_VERSION} `, "color:#fff;background:#1565c0;font-weight:700", "color:#1565c0;background:#fff");
+};
+
+// Home Assistant vaihtaa window.customElements-rekisterin omaansa käynnistyessään, ja sitä ennen
+// määritelty kortti katoaa ("Custom element doesn't exist"). Siksi kortti odottaa sovellusta.
+if (document.querySelector("home-assistant") && !customElements.get("home-assistant")) {
+  customElements.whenDefined("home-assistant").then(registerCard);
+} else {
+  registerCard();
 }
