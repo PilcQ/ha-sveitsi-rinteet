@@ -94,14 +94,13 @@ Hissi- ja rinnemäärillä on historia, joten niistä saa kaavion kauden etenemi
 Integraatiossa on oma valmis kortti, joka ladataan automaattisesti: erillistä asennusta tai
 resurssin lisäystä ei tarvita.
 
-<img src="https://raw.githubusercontent.com/PilcQ/ha-sveitsi-rinteet/main/images/card-preview.png" alt="Sveitsin rinteet -kortti vaaleassa ja tummassa teemassa" width="720">
+<img src="https://raw.githubusercontent.com/PilcQ/ha-sveitsi-rinteet/main/images/card-preview.png" alt="Sveitsin rinteet -kortti tummassa teemassa: hissit, rinteet, aukioloajat, viikko ja sää" width="320">
 
 Lisää kortti kojelautaan: **Muokkaa → Lisää kortti → Sveitsin rinteet**. Kortti näyttää:
 
 - onko rinne auki juuri nyt, ja milloin se sulkeutuu tai avautuu
 - lämpötilan ja sääkuvakkeen (aurinko, pilvi, lumisade, räntä…) otsikkopalkissa
-- UV-indeksin otsikkopalkissa ja *Sää nyt* -osiossa, kun se on vähintään 3 (keltainen 3–5, oranssi 6–7,
-  punainen 8+). Talvella ja illalla UV ei näy.
+- UV-indeksin otsikkopalkissa ja säätietojen alla, kun se on vähintään 3 (ks. [UV-indeksi](#uv-indeksi))
 - avoimet hissit ja rinteet palkkeina (esim. 3/5 ja 4/10) ja muutoksen edelliseen aukiolopäivään (esim. *+1 eilisestä*)
 - tämän ja huomisen päivän aukiolon sekä poikkeusaukiolot (esim. *Jouluaatto*) linkkeineen tiedotteeseen
 - koko viikon aukiolot, jossa poikkeuspäivät on merkitty pisteellä, ja jokaisen päivän yllä sääkuvake ja
@@ -131,6 +130,22 @@ editorin *Entiteetit*-kohdassa tai YAML:ssa (`entities:` → `open_now`, `lifts`
 Jos kortti ei näy valikossa heti päivityksen jälkeen, käynnistä Home Assistant uudelleen ja päivitä selainikkuna.
 Home Assistant -mobiilisovelluksessa tyhjennä välimuisti: **Asetukset → Mobiilisovellus (Companion app) →
 Vianetsintä (Debugging) → Reset frontend cache**, ja avaa sovellus uudelleen.
+
+### UV-indeksi
+
+UV-indeksi kertoo, kuinka voimakasta auringon ihoa polttava säteily on. Mitä suurempi luku, sitä nopeammin iho palaa.
+Lumi heijastaa säteilyä, joten aurinkoisena kevätpäivänä rinteessä sitä saa enemmän kuin luku kertoo.
+
+| UV-indeksi | Kortissa | Taso | Kortin ohje |
+|---|---|---|---|
+| 0–2 | ei näy | heikko | |
+| 3–5 | keltainen | kohtalainen | Suojakerroin suositeltava |
+| 6–7 | oranssi | voimakas | Suojaudu auringolta |
+| 8 tai yli | punainen | hyvin voimakas | Vältä keskipäivän aurinkoa |
+
+Keskitalvella ja illalla UV on yleensä alle 3, joten se ei näy kortissa. Luku on Ilmatieteen laitoksen **mittaus**
+Helsingin Kumpulasta, noin 50 km rinteiltä, eikä ennuste. Pilvisyys voi siis olla Hyvinkäällä erilainen.
+Yli tunnin vanhaa mittausta ei näytetä. Automaatioissa luku on `sensor.sveitsi_lampotila`-entiteetin attribuutti `uv_index`.
 
 ## Ilmoitus uudesta tiedotteesta
 
@@ -219,6 +234,7 @@ Sveitsin hiihtokeskuksella ei ole avointa rajapintaa. Integraatio lukee:
 4. **[Ilmatieteen laitoksen avoimen datan](https://www.ilmatieteenlaitos.fi/avoin-data)** sääennuste
    rinteiden kohdalle (lämpötila, sääsymboli, tuntuu kuin, tuuli, puuska ja sateen todennäköisyys), puolen tunnin välein.
    Tieto on lähimmän tasatunnin ennuste. Luonnonlumi on **mittaus** Hyvinkäänkylän sääasemalta, noin 5 km rinteiltä.
+   [UV-indeksi](#uv-indeksi) on **mittaus** Helsingin Kumpulasta, noin 50 km rinteiltä.
    Lähde: Ilmatieteen laitos, lisenssi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Päivän aukiolo valitaan tässä järjestyksessä: sivun *Tänään suljettu* → tiedotteen poikkeus →
@@ -259,7 +275,8 @@ You get the number of open lifts and slopes (with totals), today's and tomorrow'
 (or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
 *open now* binary sensor, plus the weather at the slopes from the Finnish Meteorological Institute's open data
 (CC BY 4.0): temperature, feels like, wind, gusts and chance of precipitation. Natural snow depth is measured at a
-weather station about 5 km away and does not describe the slopes. Slope data is scraped from the public website.
+weather station about 5 km away and does not describe the slopes. The UV index is measured in Kumpula, Helsinki
+(about 50 km away) and appears on the card from 3 upwards: yellow 3–5 (moderate), orange 6–7 (high), red 8+ (very high). Slope data is scraped from the public website.
 A ready-made dashboard card is bundled and loaded automatically: **Add card → Sveitsin rinteet**
 (`type: custom:sveitsi-rinteet-card`).
 The latest news headline is a sensor too, with a [blueprint](#ilmoitus-uudesta-tiedotteesta) that notifies your phone.
