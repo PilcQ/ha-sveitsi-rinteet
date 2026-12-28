@@ -293,6 +293,11 @@ def parse_post(content: str, published: date, link: str | None = None) -> dict[d
     return result
 
 
+def _safe_link(link: object) -> str | None:
+    """Vain hiihtokeskuksen oma osoite kelpaa: linkki päätyy kortille ja ilmoituksiin."""
+    return link if isinstance(link, str) and link.startswith(f"{BASE_URL}/") else None
+
+
 def parse_posts(posts: list[dict]) -> dict[date, Hours]:
     """WordPressin REST-rajapinnan tiedotteet, vanhimmasta uusimpaan: uudempi voittaa."""
     exceptions: dict[date, Hours] = {}
@@ -306,7 +311,7 @@ def parse_posts(posts: list[dict]) -> dict[date, Hours]:
         content = (post.get("content") or {}).get("rendered", "")
         if NOT_SLOPES.search(title) or not OPENING_POST.search(title + " " + content):
             continue
-        items.append((published, post.get("id", 0), content, post.get("link")))
+        items.append((published, post.get("id", 0), content, _safe_link(post.get("link"))))
     for published, _id, content, link in sorted(items):
         exceptions.update(parse_post(content, published, link))
     return exceptions
@@ -328,10 +333,10 @@ def parse_latest_news(posts: list[dict]) -> News | None:
         try:
             published = datetime.fromisoformat(post["date"])
             title = _clean(re.sub(r"<[^>]*>", "", post["title"]["rendered"]))
-            link = post["link"]
+            link = _safe_link(post["link"])
         except (KeyError, TypeError, ValueError):
             continue
-        if title and isinstance(link, str) and link.startswith(f"{BASE_URL}/"):
+        if title and link:
             found.append((published, title, link))
     if not found:
         return None
