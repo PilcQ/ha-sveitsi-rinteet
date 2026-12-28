@@ -4,7 +4,7 @@
  * Kortti löytyy kojelaudan editorista: Lisää kortti → Sveitsin rinteet.
  */
 
-const CARD_VERSION = "0.8.1";
+const CARD_VERSION = "0.8.3";
 const DOMAIN = "sveitsi_rinteet";
 
 // Oletusentiteetit (id:t ovat kiinteät) ja vastaavat translation_key:t varahakua varten.
@@ -368,8 +368,10 @@ class SveitsiRinteetCard extends HTMLElement {
     const chips = [];
     if (hours) chips.push(`<span class="chip"><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(hours)}</span>`);
     if (a.source === "poikkeus") chips.push(`<span class="chip warn"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${t.exception}</span>`);
+    // esc() ei estä javascript:-osoitetta, ja kortille voi valita minkä tahansa entiteetin.
+    const link = typeof a.link === "string" && a.link.startsWith("https://") ? a.link : null;
     const note = a.note
-      ? `<div class="note">${esc(a.note)}${a.link ? ` · <a href="${esc(a.link)}" target="_blank" rel="noopener">${t.news} ›</a>` : ""}</div>`
+      ? `<div class="note">${esc(a.note)}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">${t.news} ›</a>` : ""}</div>`
       : "";
     const icon = status.kind === "tomorrow" ? ICONS.tomorrow : ICONS[status.kind];
     return `

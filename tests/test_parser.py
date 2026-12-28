@@ -77,6 +77,26 @@ def test_christmas_post_2026() -> None:
     assert ex[date(2027, 1, 8)].link.endswith("/joulunajan-aukiolot-2/")
 
 
+@pytest.mark.parametrize(
+    ("link", "expected"),
+    [
+        ("https://sveitsinhiihtokeskus.fi/x/", "https://sveitsinhiihtokeskus.fi/x/"),
+        ("javascript:alert(1)", None),
+        ("http://sveitsinhiihtokeskus.fi/x/", None),
+        ("https://sveitsinhiihtokeskus.fi.example.com/", None),
+        ("https://example.com/", None),
+        (["https://sveitsinhiihtokeskus.fi/"], None),
+        (None, None),
+    ],
+)
+def test_post_link_only_to_ski_centre(link, expected: str | None) -> None:
+    post = {"id": 1, "date": "2026-12-01T10:00:00", "link": link, "title": {"rendered": "Aukiolot"},
+            "content": {"rendered": "<p>24.12. Suljettu</p>"}}
+    hours = parse_posts([post])[date(2026, 12, 24)]
+    assert hours.text() == "Suljettu"  # aukiolo säilyy, vaikka linkki hylätään
+    assert hours.link == expected
+
+
 def test_rental_and_parking_hours_ignored() -> None:
     ex = parse_posts(POSTS)
     # Vuokraamon (24.-27.11.) ja parkkipaikan (2.4.) aukiolot eivät ole rinteiden.
