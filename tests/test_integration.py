@@ -386,3 +386,12 @@ def test_translations_have_the_same_keys() -> None:
     folder = Path(__file__).parent.parent / "custom_components" / DOMAIN / "translations"
     english, finnish = (keys(json.loads((folder / f"{x}.json").read_text(encoding="utf-8"))) for x in ("en", "fi"))
     assert english == finnish
+
+
+async def test_removing_entry_deletes_history(hass: HomeAssistant, aioclient_mock, hass_storage) -> None:
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    hass_storage[DOMAIN] = {"version": 1, "key": DOMAIN, "data": {}}
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert DOMAIN not in hass_storage

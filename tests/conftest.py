@@ -12,6 +12,8 @@ if importlib.util.find_spec("pytest_homeassistant_custom_component"):
 # Slow parsing that must run in an executor thread, never in Home Assistant's event loop.
 # Add every new parser here as "module used from.function".
 PARSERS = [
+    "custom_components.sveitsi_rinteet.api._decode_text",
+    "custom_components.sveitsi_rinteet.api._load_json",
     "custom_components.sveitsi_rinteet.api.parse_slopes_page",
     "custom_components.sveitsi_rinteet.api.parse_weekly_hours",
     "custom_components.sveitsi_rinteet.api.parse_posts",
