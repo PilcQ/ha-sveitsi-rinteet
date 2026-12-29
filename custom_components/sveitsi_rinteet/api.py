@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import json
 
 import aiohttp
 
@@ -34,6 +35,14 @@ def _parse_news_and_exceptions(posts: list[dict]) -> tuple[dict[date, Hours], Ne
     return parse_posts(posts), parse_latest_news(posts)
 
 
+def _decode_text(raw: bytes, encoding: str) -> str:
+    return raw.decode(encoding, errors="replace")
+
+
+def _load_json(raw: bytes) -> object:
+    return json.loads(raw)
+
+
 class SveitsiClient:
     """Hakee sivut ja jäsentää ne.
 
@@ -44,7 +53,7 @@ class SveitsiClient:
         self._hass = hass
         self._session = async_get_clientsession(hass)
 
-    async def _get(self, url: str, json: bool = False):
+    async def _get(self, url: str, as_json: bool = False):
         try:
             async with self._session.get(
                 url,
@@ -53,9 +62,11 @@ class SveitsiClient:
             ) as resp:
                 if resp.status != 200:
                     raise SveitsiApiError(f"{url} palautti HTTP {resp.status}")
-                if json:
-                    return await resp.json(content_type=None)
-                return await resp.text()
+                raw = await resp.read()
+                if as_json:
+                    return await self._hass.async_add_executor_job(_load_json, raw)
+                encoding = resp.charset or "utf-8"
+                return await self._hass.async_add_executor_job(_decode_text, raw, encoding)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise SveitsiApiError(f"{url}: {err}") from err
 
@@ -69,7 +80,7 @@ class SveitsiClient:
 
     async def posts(self) -> tuple[dict[date, Hours], News | None]:
         """Tiedotteista luetut poikkeusaukiolot ja uusin tiedote."""
-        posts = await self._get(POSTS_URL, json=True)
+        posts = await self._get(POSTS_URL, as_json=True)
         if not isinstance(posts, list):
             raise SveitsiApiError("Tiedotteiden vastaus ei ollut lista")
         return await self._hass.async_add_executor_job(_parse_news_and_exceptions, posts)
