@@ -4,7 +4,7 @@
 
 [![Validate](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml/badge.svg)](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/validate.yml)
 [![Tests](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/tests.yml/badge.svg)](https://github.com/PilcQ/ha-sveitsi-rinteet/actions/workflows/tests.yml)
-[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5?logo=home-assistant&logoColor=white)](https://www.hacs.xyz/docs/marketplace/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5?logo=home-assistant&logoColor=white)](https://www.hacs.xyz/docs/marketplace/)
 [![Release](https://img.shields.io/github/v/release/PilcQ/ha-sveitsi-rinteet)](https://github.com/PilcQ/ha-sveitsi-rinteet/releases/latest)
 [![License](https://img.shields.io/github/license/PilcQ/ha-sveitsi-rinteet)](LICENSE)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12%2B-41BDF5?logo=home-assistant&logoColor=white)](https://www.home-assistant.io/)
@@ -43,20 +43,20 @@ tuuli, sateen todennäköisyys ja Hyvinkään luonnonlumi.
 Home Assistantissa on nykyään sisäänrakennettu **Marketplace** (aiemmin HACS), eikä mitään
 tarvitse asentaa ensin.
 
-1. Avaa **Asetukset → Marketplace**.
-2. Valitse oikeasta yläkulmasta **Add from link**.
-3. Kirjoita **GitHub link** -kenttään `PilcQ/ha-sveitsi-rinteet` ja valitse **Add**.
-   Jos GitHub-tiliä ei ole vielä yhdistetty, Marketplace pyytää yhdistämään sen ensin.
-4. Avaa listasta **Sveitsin rinteet (Hyvinkää)**, valitse **Install** ja vahvista **Install**.
+[![Avaa Sveitsin rinteet Marketplacessa](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PilcQ&repository=ha-sveitsi-rinteet&category=integration)
 
+1. Avaa integraatio yllä olevalla napilla tai avaa **Asetukset → Marketplace** ja hae `Sveitsin rinteet`.
+2. Avaa **Sveitsin rinteet (Hyvinkää)**, valitse **Install** ja vahvista **Install**.
+
+Integraatio on Marketplacen yleisessä katalogissa, joten linkkiä tai GitHub-tiliä ei tarvita.
+Jos lisäsit sen aiemmin linkillä, sinun ei tarvitse tehdä mitään.
 Päivitykset tulevat kohtaan **Asetukset → Päivitykset**. Päivityksen jälkeen Home Assistant
 pyytää uudelleenkäynnistystä Korjaukset-kohdassa.
 
 ### HACS (Home Assistant 2026.10 tai vanhempi)
 
-1. HACS → kolme pistettä → **Custom repositories**.
-2. Lisää `https://github.com/PilcQ/ha-sveitsi-rinteet`, tyyppi **Integration**.
-3. Lataa **Sveitsin rinteet (Hyvinkää)** ja käynnistä Home Assistant uudelleen.
+1. Avaa HACS ja hae `Sveitsin rinteet`.
+2. Avaa **Sveitsin rinteet (Hyvinkää)**, valitse **Download** ja käynnistä Home Assistant uudelleen.
 
 ### Käsin
 
@@ -269,8 +269,8 @@ Ilmoita ongelmasta [GitHubissa](https://github.com/PilcQ/ha-sveitsi-rinteet/issu
 ## English
 
 Unofficial integration for [Sveitsi ski centre](https://sveitsinhiihtokeskus.fi) in Hyvinkää, Finland.
-Install it from **Settings → Marketplace → Add from link** (`PilcQ/ha-sveitsi-rinteet`) on Home Assistant 2026.11+,
-or as a HACS custom repository on older versions, then add the integration (no options).
+On Home Assistant 2026.11+ go to **Settings → Marketplace**, search for `Sveitsin rinteet` and select **Install**.
+On older versions search for it in HACS and select **Download**. Then add the integration (no options).
 You get the number of open lifts and slopes (with totals), today's and tomorrow's opening hours
 (or *Suljettu* = closed, including holiday exceptions read from the centre's news posts), and an
 *open now* binary sensor, plus the weather at the slopes from the Finnish Meteorological Institute's open data
