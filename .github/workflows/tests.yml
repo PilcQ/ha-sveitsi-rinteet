@@ -23,3 +23,4 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements_test.txt
       - run: pytest
+      - uses: PilcQ/ha-shared/guard@main
