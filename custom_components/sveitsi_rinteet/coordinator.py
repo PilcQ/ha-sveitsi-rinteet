@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import SveitsiApiError, SveitsiClient
-from .const import DOMAIN, SCHEDULE_INTERVAL, UPDATE_INTERVAL, WEATHER_INTERVAL
+from .const import DOMAIN, MAX_STATUS_AGE, SCHEDULE_INTERVAL, UPDATE_INTERVAL, WEATHER_INTERVAL
 from .history import Counts, change, record
 from .parser import Hours, News, Schedule, SlopeStatus, SveitsiParseError, hours_for
 from .weather_fmi import MAX_SNOW_AGE, FmiParseError, Snow, Uv, Weather, nearest, uv_index
@@ -77,6 +77,7 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             hass, _LOGGER, name=DOMAIN, update_interval=UPDATE_INTERVAL, config_entry=entry
         )
         self.client = client
+        self._status: tuple[SlopeStatus, date, datetime] | None = None  # viimeisin tilanne, sen päivä ja hakuaika
         self._schedule = Schedule()
         self._forecast: list[Weather] = []
         self._snow: Snow | None = None
@@ -116,12 +117,18 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         try:
             store(await fetch())
         except Exception as err:  # noqa: BLE001 - myös odottamaton sisältö koskee vain tätä lähdettä
-            if what not in self._failed:
-                expected = isinstance(err, (SveitsiApiError, SveitsiParseError, FmiParseError))
-                _LOGGER.warning("%s: haku epäonnistui: %r", what, err, exc_info=None if expected else err)
-                self._failed.add(what)
+            self._warn_once(what, err)
             return
         self._fetched[what] = now
+        self._recovered(what)
+
+    def _warn_once(self, what: str, err: Exception) -> None:
+        if what not in self._failed:
+            expected = isinstance(err, (SveitsiApiError, SveitsiParseError, FmiParseError))
+            _LOGGER.warning("%s: haku epäonnistui: %r", what, err, exc_info=None if expected else err)
+            self._failed.add(what)
+
+    def _recovered(self, what: str) -> None:
         if what in self._failed:
             self._failed.discard(what)
             _LOGGER.info("%s: haku onnistuu taas", what)
@@ -154,11 +161,21 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             self._refresh_optional("Lumensyvyys", WEATHER_INTERVAL, self.client.snow, self._store_snow),
             return_exceptions=True,
         )
-        if isinstance(status, (SveitsiApiError, SveitsiParseError)):
+        fresh = isinstance(status, SlopeStatus)
+        if fresh:
+            self._status = (status, dt_util.now().date(), dt_util.utcnow())
+            self._recovered("Rinteet")
+        elif not isinstance(status, Exception):
+            raise status  # peruutus
+        elif self._status and dt_util.utcnow() - self._status[2] <= MAX_STATUS_AGE:
+            self._warn_once("Rinteet", status)
+        elif isinstance(status, (SveitsiApiError, SveitsiParseError)):
             raise UpdateFailed(str(status)) from status
-        if isinstance(status, BaseException):
+        else:
             raise status
-        data = SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow, self._news, self._uv)
-        await self._record_counts(data)
+        status, status_date, _ = self._status
+        data = SveitsiData(status, status_date, self._schedule, self._forecast, self._snow, self._news, self._uv)
+        if fresh:
+            await self._record_counts(data)
         data.counts = self._counts
         return data

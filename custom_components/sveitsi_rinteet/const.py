@@ -10,4 +10,6 @@ UPDATE_INTERVAL = timedelta(minutes=15)
 SCHEDULE_INTERVAL = timedelta(hours=1)
 # Ilmatieteen laitoksen ennuste päivittyy noin tunnin välein.
 WEATHER_INTERVAL = timedelta(minutes=30)
-USER_AGENT = "HomeAssistant-SveitsiRinteet/1.0.0 (+https://github.com/PilcQ/ha-sveitsi-rinteet)"
+# Jos Rinteet-sivua ei saada, viimeisin tilanne näytetään enintään näin kauan.
+MAX_STATUS_AGE = timedelta(hours=1)
+USER_AGENT = "HomeAssistant-SveitsiRinteet/1.0.1 (+https://github.com/PilcQ/ha-sveitsi-rinteet)"

@@ -242,7 +242,8 @@ sivun *Tänään*-kellonajat → viikkoaukiolo. Attribuutti `source` kertoo, mis
 (`sivu`, `poikkeus` tai `viikko`), ja `link` vie tiedotteeseen.
 
 Lähteet haetaan rinnakkain, ja yksi haku kestää enintään 15 sekuntia. Jos muu kuin Rinteet-sivun haku epäonnistuu,
-se ei vaikuta muihin tietoihin, ja sitä yritetään uudelleen vartin kuluttua.
+se ei vaikuta muihin tietoihin, ja sitä yritetään uudelleen vartin kuluttua. Jos Rinteet-sivua ei saada, viimeisin
+tilanne näytetään enintään tunnin ajan. Sen jälkeen sensorit ovat *ei saatavilla*, kunnes haku taas onnistuu.
 
 Jos laskuria ei löydy, sen sensori näyttää *ei saatavilla*, ja muut toimivat normaalisti.
 Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeavasti, tee

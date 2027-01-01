@@ -464,23 +464,48 @@ async def test_unexpected_content_stays_in_its_source(hass: HomeAssistant, aiocl
     assert hass.states.get("sensor.sveitsi_tiedote").state == "unavailable"
 
 
-async def test_slopes_recover_after_failure(
+async def test_last_status_is_kept_for_an_hour(
+    hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory, hass_storage
+) -> None:
+    """Häiriössä viimeisin tilanne näkyy enintään tunnin, eikä sitä tallenneta uutena. Haku toipuu itsestään."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-14 15:30:00+02:00")  # aukeaa klo 16
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+
+    async def state_at(when: str, **slopes) -> str:
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(SLOPES_URL, **slopes)
+        _mock_all(aioclient_mock)
+        freezer.move_to(when)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return hass.states.get("sensor.sveitsi_hissit").state
+
+    assert await state_at("2026-12-14 15:50:00+02:00", exc=TimeoutError()) == "2"
+    assert await state_at("2026-12-14 16:10:00+02:00", text="<html></html>") == "2"
+    assert hass.states.get("binary_sensor.sveitsi_auki_nyt").state == "on"
+    assert DOMAIN not in hass_storage
+    assert await state_at("2026-12-14 16:35:00+02:00", status=503) == "unavailable"
+    assert await state_at("2026-12-14 16:55:00+02:00", text=SLOPES) == "2"
+
+
+async def test_old_status_does_not_change_the_next_day(
     hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Rinteet-sivun häiriö ei jätä integraatiota jumiin."""
+    """Keskiyön yli säilytetyn sivun "Tänään" koskee yhä hakupäivää."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-14 23:50:00+02:00")
     _mock_all(aioclient_mock)
     entry = await _setup(hass)
     aioclient_mock.clear_requests()
     aioclient_mock.get(SLOPES_URL, exc=TimeoutError())
+    _mock_all(aioclient_mock)
+    freezer.move_to("2026-12-15 00:10:00+02:00")
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.sveitsi_hissit").state == "unavailable"
-    aioclient_mock.clear_requests()
-    _mock_all(aioclient_mock)
-    freezer.tick(timedelta(minutes=16))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get("sensor.sveitsi_hissit").state == "2"
+    today = hass.states.get("sensor.sveitsi_aukiolo_tanaan")
+    assert today.attributes["date"] == "2026-12-15" and today.attributes["source"] == "viikko"
 
 
 async def test_unknown_charset_is_an_api_error(hass: HomeAssistant) -> None:
