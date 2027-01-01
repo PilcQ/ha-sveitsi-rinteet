@@ -1,7 +1,10 @@
 """Home Assistant -tason testit (vaativat pytest-homeassistant-custom-component)."""
 
+import asyncio
 import json
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -12,6 +15,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.sveitsi_rinteet.api import SveitsiApiError, SveitsiClient
 from custom_components.sveitsi_rinteet.const import DOMAIN
 from custom_components.sveitsi_rinteet.diagnostics import async_get_config_entry_diagnostics
 from custom_components.sveitsi_rinteet.parser import HOURS_URL, POSTS_URL, SLOPES_URL
@@ -395,3 +399,95 @@ async def test_removing_entry_deletes_history(hass: HomeAssistant, aioclient_moc
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert DOMAIN not in hass_storage
+
+
+async def test_sources_are_fetched_in_parallel(hass: HomeAssistant, aioclient_mock) -> None:
+    """Hidas lähde ei pidennä muiden odotusta: kaikki kuusi hakua ovat käynnissä yhtä aikaa."""
+    _mock_all(aioclient_mock)
+    running = 0
+    all_running = asyncio.Event()
+    real_get = SveitsiClient._get
+
+    async def slow_get(self, *args, **kwargs):
+        nonlocal running
+        running += 1
+        if running == 6:
+            all_running.set()
+        async with asyncio.timeout(5):
+            await all_running.wait()
+        return await real_get(self, *args, **kwargs)
+
+    with patch.object(SveitsiClient, "_get", slow_get):
+        await _setup(hass)
+    assert hass.states.get("sensor.sveitsi_hissit").state == "2"
+
+
+async def test_failed_source_is_retried_on_next_round(
+    hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory, caplog
+) -> None:
+    """Epäonnistunut lähde haetaan uudelleen vartin kuluttua, ja varoitus kirjataan vain kerran."""
+    await hass.config.async_set_time_zone("Europe/Helsinki")
+    freezer.move_to("2026-12-15 12:10:00+02:00")
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    for url in (HOURS_URL, POSTS_URL, FMI_URL):
+        aioclient_mock.get(url, exc=TimeoutError())
+    entry = await _setup(hass)
+    assert hass.states.get("sensor.sveitsi_aukiolo_huomenna").state == "unknown"
+
+    freezer.move_to("2026-12-15 12:25:00+02:00")
+    await entry.runtime_data.async_refresh()
+    assert caplog.text.count("Viikkoaukiolot: haku epäonnistui") == 1
+    assert "TimeoutError" in caplog.text
+
+    aioclient_mock.clear_requests()
+    _mock_all(aioclient_mock)
+    freezer.move_to("2026-12-15 12:40:00+02:00")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.sveitsi_aukiolo_huomenna").state == "16–20"
+    assert hass.states.get("sensor.sveitsi_lampotila").state != "unavailable"
+
+    # Onnistunut haku ei toistu ennen kuin tieto on vanhentunut.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(SLOPES_URL, text=SLOPES)
+    freezer.move_to("2026-12-15 12:55:00+02:00")
+    await entry.runtime_data.async_refresh()
+    assert aioclient_mock.call_count == 1
+
+
+async def test_unexpected_content_stays_in_its_source(hass: HomeAssistant, aioclient_mock) -> None:
+    """Tiedotteiden muuttunut rakenne ei vie rinnetietoja."""
+    aioclient_mock.get(POSTS_URL, text='[{"date": "2026-12-10T12:00:00", "title": "aukiolot"}]')
+    _mock_all(aioclient_mock)
+    await _setup(hass)
+    assert hass.states.get("sensor.sveitsi_hissit").state == "2"
+    assert hass.states.get("sensor.sveitsi_tiedote").state == "unavailable"
+
+
+async def test_slopes_recover_after_failure(
+    hass: HomeAssistant, aioclient_mock, freezer: FrozenDateTimeFactory
+) -> None:
+    """Rinteet-sivun häiriö ei jätä integraatiota jumiin."""
+    _mock_all(aioclient_mock)
+    entry = await _setup(hass)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(SLOPES_URL, exc=TimeoutError())
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.sveitsi_hissit").state == "unavailable"
+    aioclient_mock.clear_requests()
+    _mock_all(aioclient_mock)
+    freezer.tick(timedelta(minutes=16))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.sveitsi_hissit").state == "2"
+
+
+async def test_unknown_charset_is_an_api_error(hass: HomeAssistant) -> None:
+    client = SveitsiClient(hass)
+    response = MagicMock(status=200, charset="x-outo", read=AsyncMock(return_value=b"x"))
+    client._session = MagicMock()
+    client._session.get.return_value.__aenter__ = AsyncMock(return_value=response)
+    client._session.get.return_value.__aexit__ = AsyncMock(return_value=False)
+    with pytest.raises(SveitsiApiError):
+        await client.slope_status()

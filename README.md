@@ -241,6 +241,9 @@ Päivän aukiolo valitaan tässä järjestyksessä: sivun *Tänään suljettu* �
 sivun *Tänään*-kellonajat → viikkoaukiolo. Attribuutti `source` kertoo, mistä tieto tuli
 (`sivu`, `poikkeus` tai `viikko`), ja `link` vie tiedotteeseen.
 
+Lähteet haetaan rinnakkain, ja yksi haku kestää enintään 15 sekuntia. Jos muu kuin Rinteet-sivun haku epäonnistuu,
+se ei vaikuta muihin tietoihin, ja sitä yritetään uudelleen vartin kuluttua.
+
 Jos laskuria ei löydy, sen sensori näyttää *ei saatavilla*, ja muut toimivat normaalisti.
 Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeavasti, tee
 [issue](https://github.com/PilcQ/ha-sveitsi-rinteet/issues).
@@ -252,7 +255,7 @@ Jos hiihtokeskus muuttaa sivujensa rakennetta tai kirjoittaa tiedotteen poikkeav
 | "Sivulle sveitsinhiihtokeskus.fi ei saatu yhteyttä" | Tarkista, että [rinteet-sivu](https://sveitsinhiihtokeskus.fi/rinteet/) avautuu selaimessa, ja yritä uudelleen. |
 | Hissien tai rinteiden määrä on *ei saatavilla* | Laskuria ei ole sivulla. Näin voi käydä kauden ulkopuolella. |
 | Aukiolo on väärin | Katso attribuutit `source` ja `link`: ne kertovat, mistä tieto luettiin. |
-| Lämpötila, tuuli tai lumi puuttuu | Ilmatieteen laitokselta ei saatu tuoretta tietoa. Se haetaan uudelleen puolen tunnin välein. |
+| Lämpötila, tuuli tai lumi puuttuu | Ilmatieteen laitokselta ei saatu tuoretta tietoa. Haku yritetään uudelleen vartin välein. |
 | Kortti ei näy | Katso ohje kohdasta [Kojelautakortti](#kojelautakortti). |
 
 Ongelmailmoitukseen kannattaa liittää vianmääritystiedot: integraatiomerkinnän valikko (⋮) →

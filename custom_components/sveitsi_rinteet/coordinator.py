@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -77,12 +78,12 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
         )
         self.client = client
         self._schedule = Schedule()
-        self._schedule_fetched: datetime | None = None
         self._forecast: list[Weather] = []
         self._snow: Snow | None = None
         self._news: News | None = None
         self._uv: Uv | None = None
-        self._weather_fetched: datetime | None = None
+        self._fetched: dict[str, datetime] = {}  # lähde → viimeisin onnistunut haku
+        self._failed: set[str] = set()
         self._store: Store[Counts] = Store(hass, 1, DOMAIN)
         self._counts: Counts = {}
 
@@ -101,56 +102,62 @@ class SveitsiCoordinator(DataUpdateCoordinator[SveitsiData]):
             self._counts = counts
             await self._store.async_save(counts)
 
-    async def _refresh_schedule(self) -> None:
-        now = dt_util.utcnow()
-        if self._schedule_fetched and now - self._schedule_fetched < SCHEDULE_INTERVAL:
-            return
-        # Kumpikin lähde on valinnainen: virheessä pidetään edellinen tieto.
-        try:
-            self._schedule.weekly = await self.client.weekly_hours()
-        except (SveitsiApiError, SveitsiParseError) as err:
-            _LOGGER.warning("Viikkoaukioloja ei saatu: %s", err)
-        try:
-            today = dt_util.now().date()
-            exceptions, self._news = await self.client.posts()
-            self._schedule.exceptions = {d: h for d, h in exceptions.items() if d >= today}
-        except (SveitsiApiError, SveitsiParseError) as err:
-            _LOGGER.warning("Tiedotteita ei saatu: %s", err)
-        self._schedule_fetched = now
+    async def _refresh_optional[T](
+        self, what: str, interval: timedelta, fetch: Callable[[], Awaitable[T]], store: Callable[[T], None]
+    ) -> None:
+        """Hakee valinnaisen lähteen, jos edellinen haku on vanhentunut.
 
-    async def _refresh_weather(self) -> None:
+        Virheessä pidetään edellinen tieto, kunnes se vanhenee, ja yritetään uudelleen seuraavalla kierroksella.
+        Virhe ei koskaan vaikuta muihin lähteisiin. Siitä kirjataan yksi varoitus, kunnes haku taas onnistuu.
+        """
         now = dt_util.utcnow()
-        if self._weather_fetched and now - self._weather_fetched < WEATHER_INTERVAL:
+        if (fetched := self._fetched.get(what)) and now - fetched < interval:
             return
-        # Kaikki ovat valinnaisia: virheessä pidetään edellinen tieto, kunnes se vanhenee.
-        # UV haetaan rinnakkain ennusteen kanssa, eikä sen virhe vaikuta muuhun säähän.
-        forecast, uv = await asyncio.gather(self.client.forecast(), self.client.uv(), return_exceptions=True)
-        if isinstance(forecast, (SveitsiApiError, FmiParseError)):
-            _LOGGER.warning("Säätietoa ei saatu Ilmatieteen laitokselta: %s", forecast)
-        elif isinstance(forecast, BaseException):
-            raise forecast
-        else:
-            self._forecast = forecast
-        if isinstance(uv, (SveitsiApiError, FmiParseError)):
-            _LOGGER.debug("UV-indeksiä ei saatu Ilmatieteen laitokselta: %s", uv)
-            self._uv = None
-        elif isinstance(uv, BaseException):
-            raise uv
-        else:
-            self._uv = uv
         try:
-            self._snow = await self.client.snow()
-        except (SveitsiApiError, FmiParseError) as err:
-            _LOGGER.warning("Lumensyvyyttä ei saatu Ilmatieteen laitokselta: %s", err)
-        self._weather_fetched = now
+            store(await fetch())
+        except Exception as err:  # noqa: BLE001 - myös odottamaton sisältö koskee vain tätä lähdettä
+            if what not in self._failed:
+                expected = isinstance(err, (SveitsiApiError, SveitsiParseError, FmiParseError))
+                _LOGGER.warning("%s: haku epäonnistui: %r", what, err, exc_info=None if expected else err)
+                self._failed.add(what)
+            return
+        self._fetched[what] = now
+        if what in self._failed:
+            self._failed.discard(what)
+            _LOGGER.info("%s: haku onnistuu taas", what)
+
+    def _store_weekly(self, weekly: dict[int, Hours]) -> None:
+        self._schedule.weekly = weekly
+
+    def _store_posts(self, posts: tuple[dict[date, Hours], News | None]) -> None:
+        exceptions, self._news = posts
+        today = dt_util.now().date()
+        self._schedule.exceptions = {d: h for d, h in exceptions.items() if d >= today}
+
+    def _store_forecast(self, forecast: list[Weather]) -> None:
+        self._forecast = forecast
+
+    def _store_uv(self, uv: Uv | None) -> None:
+        self._uv = uv
+
+    def _store_snow(self, snow: Snow | None) -> None:
+        self._snow = snow
 
     async def _async_update_data(self) -> SveitsiData:
-        try:
-            status = await self.client.slope_status()
-        except (SveitsiApiError, SveitsiParseError) as err:
-            raise UpdateFailed(str(err)) from err
-        await self._refresh_schedule()
-        await self._refresh_weather()
+        # Kaikki haetaan rinnakkain: hidas lähde ei pidennä muiden odotusta.
+        status, *_ = await asyncio.gather(
+            self.client.slope_status(),
+            self._refresh_optional("Viikkoaukiolot", SCHEDULE_INTERVAL, self.client.weekly_hours, self._store_weekly),
+            self._refresh_optional("Tiedotteet", SCHEDULE_INTERVAL, self.client.posts, self._store_posts),
+            self._refresh_optional("Sääennuste", WEATHER_INTERVAL, self.client.forecast, self._store_forecast),
+            self._refresh_optional("UV-indeksi", WEATHER_INTERVAL, self.client.uv, self._store_uv),
+            self._refresh_optional("Lumensyvyys", WEATHER_INTERVAL, self.client.snow, self._store_snow),
+            return_exceptions=True,
+        )
+        if isinstance(status, (SveitsiApiError, SveitsiParseError)):
+            raise UpdateFailed(str(status)) from status
+        if isinstance(status, BaseException):
+            raise status
         data = SveitsiData(status, dt_util.now().date(), self._schedule, self._forecast, self._snow, self._news, self._uv)
         await self._record_counts(data)
         data.counts = self._counts
