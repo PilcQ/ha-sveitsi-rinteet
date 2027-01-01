@@ -58,7 +58,7 @@ class SveitsiClient:
             async with self._session.get(
                 url,
                 headers={"User-Agent": USER_AGENT, "Accept-Language": "fi"},
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=aiohttp.ClientTimeout(total=15),
             ) as resp:
                 if resp.status != 200:
                     raise SveitsiApiError(f"{url} palautti HTTP {resp.status}")
@@ -67,8 +67,9 @@ class SveitsiClient:
                     return await self._hass.async_add_executor_job(_load_json, raw)
                 encoding = resp.charset or "utf-8"
                 return await self._hass.async_add_executor_job(_decode_text, raw, encoding)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise SveitsiApiError(f"{url}: {err}") from err
+        except (aiohttp.ClientError, TimeoutError, ValueError, LookupError) as err:
+            # LookupError = palvelin ilmoitti tuntemattoman merkistön. Aikakatkaisulla ei ole omaa tekstiä.
+            raise SveitsiApiError(f"{url}: {str(err) or type(err).__name__}") from err
 
     async def slope_status(self) -> SlopeStatus:
         page = await self._get(SLOPES_URL)
